@@ -445,9 +445,29 @@ export default function SupplierQuoteReadItem({ config, selectedItem }) {
           >
             {translate('Close')}
           </Button>,
-          ...(currentErp?.numberPrefix === 'PO'
-            ? []
-            : [
+          <Button
+            key={`${uniqueId()}`}
+            onClick={() => {
+              const v = encodeURIComponent(
+                String(currentErp?.modified_at || currentErp?.updated || Date.now())
+              );
+              window.open(
+                `${DOWNLOAD_BASE_URL}${entity}/${entity}-${currentErp._id}.pdf?v=${v}`,
+                '_blank'
+              );
+            }}
+            icon={<FilePdfOutlined />}
+          >
+            {translate('Download PDF')}
+          </Button>,
+          <PreviewPdfButton
+            key="sq-pdf-preview"
+            entity={entity}
+            id={currentErp._id}
+            modifiedAt={currentErp?.modified_at || currentErp?.updated}
+          />,
+          ...(FINISH_PDF_PREFIXES.has(String(currentErp?.numberPrefix || '').toUpperCase())
+            ? [
               <Button
                 key={`${uniqueId()}`}
                 onClick={() => {
@@ -455,48 +475,24 @@ export default function SupplierQuoteReadItem({ config, selectedItem }) {
                     String(currentErp?.modified_at || currentErp?.updated || Date.now())
                   );
                   window.open(
-                    `${DOWNLOAD_BASE_URL}${entity}/${entity}-${currentErp._id}.pdf?v=${v}`,
+                    `${DOWNLOAD_BASE_URL}${entity}/${entity}-finish-${currentErp._id}.pdf?v=${v}`,
                     '_blank'
                   );
                 }}
                 icon={<FilePdfOutlined />}
               >
-                {translate('Download PDF')}
+                下載完工單
               </Button>,
               <PreviewPdfButton
-                key="sq-pdf-preview"
+                key="sq-finish-pdf-preview"
                 entity={entity}
                 id={currentErp._id}
+                variant="finish"
                 modifiedAt={currentErp?.modified_at || currentErp?.updated}
+                label="預覽完工單"
               />,
-              ...(FINISH_PDF_PREFIXES.has(String(currentErp?.numberPrefix || '').toUpperCase())
-                ? [
-                  <Button
-                    key={`${uniqueId()}`}
-                    onClick={() => {
-                      const v = encodeURIComponent(
-                        String(currentErp?.modified_at || currentErp?.updated || Date.now())
-                      );
-                      window.open(
-                        `${DOWNLOAD_BASE_URL}${entity}/${entity}-finish-${currentErp._id}.pdf?v=${v}`,
-                        '_blank'
-                      );
-                    }}
-                    icon={<FilePdfOutlined />}
-                  >
-                    下載完工單
-                  </Button>,
-                  <PreviewPdfButton
-                    key="sq-finish-pdf-preview"
-                    entity={entity}
-                    id={currentErp._id}
-                    variant="finish"
-                    modifiedAt={currentErp?.modified_at || currentErp?.updated}
-                    label="預覽完工單"
-                  />,
-                ]
-                : []),
-            ]),
+            ]
+            : []),
 
           <Button
             key={`${uniqueId()}`}

@@ -146,6 +146,24 @@ const update = async (req, res) => {
       ? String(body.invoiceNumber).trim()
       : oldQuoteNo;
 
+  // 由報價／吊船報價轉出的發票：禁止更改連結 Quote Number
+  const isConvertedFromQuote = Boolean(
+    previousInvoice &&
+      (previousInvoice.sourceQuote ||
+        previousInvoice.sourceShipQuote ||
+        previousInvoice?.converted?.quote ||
+        previousInvoice?.converted?.shipQuote ||
+        previousInvoice?.converted?.from === 'quote' ||
+        previousInvoice?.converted?.from === 'shipQuote')
+  );
+  if (isConvertedFromQuote && oldQuoteNo !== newQuoteNo) {
+    return res.status(400).json({
+      success: false,
+      result: null,
+      message: '此發票由報價轉出，Quote Number（連結單號）不可更改',
+    });
+  }
+
   let invoiceNumberSync = null;
   if (oldQuoteNo && newQuoteNo && oldQuoteNo !== newQuoteNo) {
     try {

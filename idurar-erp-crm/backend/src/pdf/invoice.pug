@@ -231,7 +231,11 @@ html(class=isPuppeteer ? 'puppeteer-invoice' : '')
         text-align: left;
       }
       .table-invoice td.unit, .table-invoice td.qty, .table-invoice td.total {
-        
+        text-align: right;
+      }
+      .table-invoice td.pct {
+        text-align: center;
+        white-space: nowrap;
       }
       .table-invoice td.grand {
         border-top: 1px solid #5d6975;
@@ -267,11 +271,11 @@ html(class=isPuppeteer ? 'puppeteer-invoice' : '')
         html.puppeteer-invoice footer.footer-invoice { display: none !important; }
  
   body
-    - const projectPercentage = model.projectPercentage != null && model.projectPercentage !== '' ? Number(model.projectPercentage) : null
     - const rawSubTotal = model.subTotal != null ? model.subTotal : (model.items || []).reduce((s, i) => s + (i.total != null ? i.total : (i.quantity || 0) * (i.price || 0)), 0)
-    - const showLineProjectPct = typeof invoiceHasLineProjectPercentage === 'function' ? invoiceHasLineProjectPercentage(model.items) : (model.items || []).some(function (i) { var p = i.lineProjectPercentage != null && i.lineProjectPercentage !== '' ? Number(i.lineProjectPercentage) : null; return p != null && !isNaN(p); })
-    //- 總金額跟行金額小計；整個佔比% 只顯示，不再乘入總額
+    - const showLineProjectPct = String(model.invoiceConversionMode || '').toUpperCase() === 'B' || (typeof invoiceHasLineProjectPercentage === 'function' ? invoiceHasLineProjectPercentage(model.items) : (model.items || []).some(function (i) { var p = i.lineProjectPercentage != null && i.lineProjectPercentage !== '' ? Number(i.lineProjectPercentage) : null; return p != null && !isNaN(p); }))
+    //- 總金額跟行金額小計；B 模式百分比只顯示於項目列
     - const displayTotal = model.total != null ? model.total : rawSubTotal
+    - const summaryColspan = showLineProjectPct ? 4 : 3
     
       header.clearfix
         .top-area
@@ -316,6 +320,8 @@ html(class=isPuppeteer ? 'puppeteer-invoice' : '')
             tr.tableHeader
               th.service #{translate('item')}
               th #{translate('Quantity')}
+              if showLineProjectPct
+                th 百分比
               th #{translate('PRICE')}
               th #{translate('TOTAL')}
           tbody
@@ -329,16 +335,18 @@ html(class=isPuppeteer ? 'puppeteer-invoice' : '')
                   if item.description
                     span.item-desc-preline #{item.description}
                 td.qty #{item.quantity}
+                if showLineProjectPct
+                  td.pct #{linePct != null && !isNaN(linePct) ? linePct + '%' : ''}
                 td.unit  #{moneyFormatter({amount: displayUnitPrice})}
                 td.total #{moneyFormatter({amount:lineAmount})}
             tr
-              td(colspan='3') #{translate('SUB TOTAL')}
+              td(colspan=summaryColspan) #{translate('SUB TOTAL')}
               td.total #{moneyFormatter({amount:rawSubTotal})}
             tr
-              td(colspan='3') #{translate('TAX')} #{model.taxRate} %
+              td(colspan=summaryColspan) #{translate('TAX')} #{model.taxRate} %
               td.total #{moneyFormatter({amount:model.taxTotal})}
             tr
-              td.grand.total(colspan='3')  #{translate('TOTAL')} 
+              td.grand.total(colspan=summaryColspan)  #{translate('TOTAL')} 
               td.grand.total #{moneyFormatter({amount:displayTotal})}
         
       .col.col-24

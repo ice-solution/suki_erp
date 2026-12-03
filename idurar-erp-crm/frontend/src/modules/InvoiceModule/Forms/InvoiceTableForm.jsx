@@ -883,6 +883,17 @@ function LoadInvoiceTableForm({ subTotal: propSubTotal = 0, current = null }) {
     (sourceItemCatalog?.items || []).map((row) => [Number(row.itemNo), row])
   );
   const hasSourceQuoteLink = Boolean(current?._id && sourceItemCatalog?.sourceId);
+  /** 由報價／吊船報價轉出的發票：鎖定 Quote Number，避免改連結單號 */
+  const isQuoteNumberLocked = Boolean(
+    current?._id &&
+      (current.sourceQuote ||
+        current.sourceShipQuote ||
+        current?.converted?.quote ||
+        current?.converted?.shipQuote ||
+        current?.converted?.from === 'quote' ||
+        current?.converted?.from === 'shipQuote' ||
+        hasSourceQuoteLink)
+  );
 
   const getDraftReservedQtyForSourceIndex = (sourceItemIndex, excludingKey = null) =>
     (items || []).reduce((sum, item) => {
@@ -1381,14 +1392,23 @@ function LoadInvoiceTableForm({ subTotal: propSubTotal = 0, current = null }) {
           </Form.Item>
         </Col>
         <Col className="gutter-row" span={5}>
-          <Form.Item label="Quote Number" name="invoiceNumber">
+          <Form.Item
+            label="Quote Number"
+            name="invoiceNumber"
+            extra={
+              isQuoteNumberLocked
+                ? '此發票由報價轉出，Quote Number（連結單號）不可更改'
+                : undefined
+            }
+          >
             <AutoComplete
               placeholder="搜索 Quote Number (從 Quote 中搜索)"
               options={quoteOptions}
               onSearch={searchQuoteNumbers}
               onSelect={(value) => checkExistingProject(value)}
               onBlur={(e) => checkExistingProject(e.target.value)}
-              allowClear
+              allowClear={!isQuoteNumberLocked}
+              disabled={isQuoteNumberLocked}
               notFoundContent={quoteSearchLoading ? '搜索中...' : '無匹配的 Quote Number'}
             />
           </Form.Item>

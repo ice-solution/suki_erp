@@ -90,12 +90,11 @@ html(class=isPuppeteer ? 'puppeteer-invoice' : '')
     - var itemChunks = itemChunks || [[]]
     - const fullSubTotal = model.subTotal != null ? model.subTotal : itemsOnly.reduce((s, i) => s + (i.total != null ? i.total : (i.quantity || 0) * (i.price || 0)), 0)
     - const discount = model.discount != null ? model.discount : 0
-    - const projectPercentage = model.projectPercentage != null && model.projectPercentage !== '' ? Number(model.projectPercentage) : null
-    //- 合共／總金額跟行金額小計；整個佔比% 只顯示，不再乘入總額
+    //- 合共／總金額跟行金額小計；B 模式百分比只顯示於項目列
     - const discountTotal = model.discountTotal != null ? model.discountTotal : (Number(fullSubTotal) * discount / 100)
     - const total = model.total != null ? model.total : (Number(fullSubTotal) - discountTotal)
     - const currency = model.currency || 'HKD'
-    - const showLineProjectPct = typeof invoiceHasLineProjectPercentage === 'function' ? invoiceHasLineProjectPercentage(itemsOnly) : (itemsOnly || []).some(function (i) { var p = i.lineProjectPercentage != null && i.lineProjectPercentage !== '' ? Number(i.lineProjectPercentage) : null; return p != null && !isNaN(p); })
+    - const showLineProjectPct = String(model.invoiceConversionMode || '').toUpperCase() === 'B' || (typeof invoiceHasLineProjectPercentage === 'function' ? invoiceHasLineProjectPercentage(itemsOnly) : (itemsOnly || []).some(function (i) { var p = i.lineProjectPercentage != null && i.lineProjectPercentage !== '' ? Number(i.lineProjectPercentage) : null; return p != null && !isNaN(p); }))
 
     each chunk, pageIndex in itemChunks
       - const isLastPage = pageIndex === itemChunks.length - 1
@@ -122,12 +121,14 @@ html(class=isPuppeteer ? 'puppeteer-invoice' : '')
 
             .project-address-line 工程地址：#{model.address || ''}
 
-            table.quotation-table
+            table.quotation-table(class=showLineProjectPct ? 'has-line-pct' : undefined)
               thead
                 tr
                   th.col-no
                   th.col-content 工程內容
                   th.col-qty 數量 / 單位
+                  if showLineProjectPct
+                    th.col-pct 百分比
                   th.col-unit 單價 HKD$
                   th.col-amount 金額 HKD$
               tbody
@@ -142,11 +143,13 @@ html(class=isPuppeteer ? 'puppeteer-invoice' : '')
                     td.col-no #{row.showMeta ? row.itemIndex + 1 : ''}
                     td.col-content #{contentText}
                     td.col-qty #{row.showMeta && item.quantity != null ? item.quantity : ''}#{row.showMeta ? ' / ' + unitLabel : ''}
+                    if showLineProjectPct
+                      td.col-pct #{row.showMeta && linePct != null && !isNaN(linePct) ? linePct + '%' : ''}
                     td.col-unit.num #{row.showMeta && displayUnitPrice != null ? moneyFormatter({ amount: displayUnitPrice, currency_code: currency }) + ' / ' + unitLabel : ''}
                     td.col-amount.num #{row.showMeta ? moneyFormatter({ amount: lineAmount, currency_code: currency }) : ''}
                 if chunk.length === 0
                   tr
-                    td(colspan='5' style='text-align:center') 無項目
+                    td(colspan=showLineProjectPct ? 6 : 5 style='text-align:center') 無項目
 
             if isLastPage
               .quote-closing-summary

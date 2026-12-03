@@ -818,6 +818,16 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
           <p>{currentErp.address || '-'}</p>
         </Col>
       </Row>
+      <Row gutter={[12, 0]} style={{ marginBottom: 16 }}>
+        <Col span={12}>
+          <p><strong>內部通訊:</strong></p>
+          <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
+              ? String(currentErp.internalCommunication).trim()
+              : '-'}
+          </p>
+        </Col>
+      </Row>
 
       {currentErp.shipType === '租賃' && (
         <>

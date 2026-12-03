@@ -97,13 +97,12 @@ export default function XeroExport() {
     }, 0);
   };
 
-  /** 工程／專案地址：優先關聯 Project，否則用發票上的 address */
+  /** 工程／專案地址：優先發票 address，否則用關聯 Project.address */
   const resolveProjectAddress = (inv) => {
+    const fromInvoice = inv.address != null ? String(inv.address).trim() : '';
+    if (fromInvoice !== '') return fromInvoice;
     const fromProject = inv.project && typeof inv.project === 'object' ? inv.project.address : '';
-    if (fromProject != null && String(fromProject).trim() !== '') {
-      return String(fromProject).trim();
-    }
-    return inv.address != null ? String(inv.address).trim() : '';
+    return fromProject != null ? String(fromProject).trim() : '';
   };
 
   const buildPreviewAndCsv = (invoices, dateFrom, dateTo) => {
@@ -126,7 +125,12 @@ export default function XeroExport() {
       const trackingOption1 = branchByInvoiceType[inv.numberPrefix] || '';
       const description = resolveProjectAddress(inv);
       const quantity = 1;
-      const unitAmount = Number(Number(resolveInvoiceTotal(inv)).toFixed(2));
+      const isCancelled =
+        String(inv.status || '').toLowerCase() === 'cancelled' ||
+        String(inv.status || '').toLowerCase() === 'cancel';
+      const unitAmount = isCancelled
+        ? 0
+        : Number(Number(resolveInvoiceTotal(inv)).toFixed(2));
 
       rows.push(
         [
@@ -293,8 +297,8 @@ export default function XeroExport() {
           )}
         </div>
         <p style={{ marginTop: 16, color: '#666', fontSize: 12 }}>
-          每張發票一列：Description 為專案／工程地址（優先 Project.address，否則發票 address）；Quantity=1；UnitAmount
-          為該張發票總額。排序：<strong>SMI → SP → WSE</strong>，同類型單號<strong>由大到小</strong>。
+          每張發票一列：Description 為專案／工程地址（優先發票 address，否則 Project.address）；Quantity=1；UnitAmount
+          為該張發票總額（status=cancelled 則為 0）。排序：<strong>SMI → SP → WSE</strong>，同類型單號<strong>由大到小</strong>。
         </p>
 
         {previewRows.length > 0 && (

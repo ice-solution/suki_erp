@@ -75,6 +75,9 @@ function LoadSupplierQuoteTableForm({ subTotal: propSubTotal = 0, current = null
   const [total, setTotal] = useState(0);
   const [discount, setDiscount] = useState(0);
   const [discountTotal, setDiscountTotal] = useState(0);
+  /** 輸入 Discount Amount 期間唔用折扣% 反寫金額，避免 InputNumber 跳小數 */
+  const discountAmountEditingRef = useRef(false);
+  const discountSourceRef = useRef('percent');
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
   const [selectedType, setSelectedType] = useState('服務');
   
@@ -403,7 +406,46 @@ function LoadSupplierQuoteTableForm({ subTotal: propSubTotal = 0, current = null
   };
   
   const handleDiscountChange = (value) => {
-    setDiscount(value || 0);
+    discountAmountEditingRef.current = false;
+    discountSourceRef.current = 'percent';
+    setDiscount(value == null || value === '' ? 0 : Number(value));
+  };
+
+  /** 輸入中唔強制小數／唔即時回推 %；失焦先同步 */
+  const handleDiscountAmountChange = (value) => {
+    discountAmountEditingRef.current = true;
+    discountSourceRef.current = 'amount';
+    if (value == null || value === '') {
+      form.setFieldValue('discountTotal', null);
+      setDiscountTotal(0);
+      setTotal(Number.parseFloat(Number(subTotal).toFixed(cent_precision ?? 2)));
+      return;
+    }
+    form.setFieldValue('discountTotal', value);
+    const amount = Math.min(
+      Math.max(0, Number(value) || 0),
+      subTotal > 0 ? subTotal : Number.POSITIVE_INFINITY
+    );
+    setDiscountTotal(amount);
+    setTotal(Number.parseFloat(Number(calculate.sub(subTotal, amount)).toFixed(cent_precision ?? 2)));
+  };
+
+  const handleDiscountAmountBlur = () => {
+    const raw = form.getFieldValue('discountTotal');
+    const num = raw == null || raw === '' ? 0 : Number(raw);
+    const cap = subTotal > 0 ? Math.min(Math.max(0, num), subTotal) : Math.max(0, num);
+    const amountRounded = Number(cap.toFixed(cent_precision ?? 2));
+    const pct = subTotal > 0 ? (amountRounded / subTotal) * 100 : 0;
+    const pctRounded = Number(pct.toFixed(10));
+    discountSourceRef.current = 'amount';
+    setDiscount(pctRounded);
+    setDiscountTotal(amountRounded);
+    form.setFieldsValue({
+      discount: pctRounded,
+      discountTotal: amountRounded,
+    });
+    setTotal(Number.parseFloat(Number(calculate.sub(subTotal, amountRounded)).toFixed(cent_precision ?? 2)));
+    discountAmountEditingRef.current = false;
   };
 
   // File upload handlers
@@ -1028,13 +1070,41 @@ function LoadSupplierQuoteTableForm({ subTotal: propSubTotal = 0, current = null
     form.setFieldsValue({ materials: materials });
   }, [materials, form]);
 
+  // 依小計與折扣% 更新折扣金額與總計（手改金額時會先改 discount%，再由此同步金額）
   useEffect(() => {
-    const discountAmount = calculate.multiply(subTotal, discount / 100);
-    const currentTotal = calculate.sub(subTotal, discountAmount);
-    setDiscountTotal(Number.parseFloat(discountAmount));
-    setTotal(Number.parseFloat(currentTotal));
-    form.setFieldsValue({ subTotal, total: Number.parseFloat(currentTotal.toFixed(2)), discountTotal: Number.parseFloat(discountAmount.toFixed(2)) });
-  }, [subTotal, discount, form]);
+    if (discountAmountEditingRef.current) return;
+
+    if (discountSourceRef.current === 'amount') {
+      const raw = form.getFieldValue('discountTotal');
+      const num = raw == null || raw === '' ? 0 : Number(raw);
+      const cap = subTotal > 0 ? Math.min(Math.max(0, num), subTotal) : Math.max(0, num);
+      const amountRounded = Number(cap.toFixed(cent_precision ?? 2));
+      const pct = subTotal > 0 ? (amountRounded / subTotal) * 100 : 0;
+      const pctRounded = Number(pct.toFixed(10));
+      if (amountRounded !== num) {
+        form.setFieldValue('discountTotal', amountRounded);
+      }
+      setDiscountTotal(amountRounded);
+      if (pctRounded !== discount) {
+        setDiscount(pctRounded);
+        form.setFieldValue('discount', pctRounded);
+      }
+      setTotal(Number.parseFloat(Number(calculate.sub(subTotal, amountRounded)).toFixed(cent_precision ?? 2)));
+      form.setFieldValue('total', Number.parseFloat(Number(calculate.sub(subTotal, amountRounded)).toFixed(cent_precision ?? 2)));
+      return;
+    }
+
+    const discountAmount = calculate.multiply(subTotal, (discount || 0) / 100);
+    const amountRounded = Number.parseFloat(Number(discountAmount).toFixed(cent_precision ?? 2));
+    const currentTotal = calculate.sub(subTotal, amountRounded);
+    setDiscountTotal(amountRounded);
+    setTotal(Number.parseFloat(Number(currentTotal).toFixed(cent_precision ?? 2)));
+    form.setFieldsValue({
+      subTotal,
+      total: Number.parseFloat(Number(currentTotal).toFixed(cent_precision ?? 2)),
+      discountTotal: amountRounded,
+    });
+  }, [subTotal, discount, form, cent_precision]);
 
   // 同步文件列表到表單
   useEffect(() => {
@@ -2835,10 +2905,22 @@ function LoadSupplierQuoteTableForm({ subTotal: propSubTotal = 0, current = null
             </p>
           </Col>
           <Col className="gutter-row" span={4}>
-            <Form.Item name="discountTotal" hidden>
-              <InputNumber />
+            <Form.Item
+              name="discountTotal"
+              rules={[{ required: false }]}
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber
+                min={0}
+                max={subTotal > 0 ? subTotal : undefined}
+                style={{ width: '100%' }}
+                controls={false}
+                onChange={handleDiscountAmountChange}
+                onBlur={handleDiscountAmountBlur}
+                addonBefore={currency_position === 'before' ? currency_symbol : undefined}
+                addonAfter={currency_position === 'after' ? currency_symbol : undefined}
+              />
             </Form.Item>
-            <MoneyInputFormItem readOnly value={discountTotal} />
           </Col>
           <DiscountAmountPdfCheckboxCol />
         </Row>

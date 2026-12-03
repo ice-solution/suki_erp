@@ -273,7 +273,29 @@ export default function InvoiceReadItem({ config, selectedItem }) {
           </Button>
         </div>
       </div>
+      <style>{`
+        .invoice-read-page-header .ant-page-header-heading {
+          flex-wrap: wrap;
+          row-gap: 8px;
+        }
+        .invoice-read-page-header .ant-page-header-heading-left {
+          max-width: 100%;
+          overflow: visible;
+          margin-right: 12px;
+        }
+        .invoice-read-page-header .ant-page-header-heading-title {
+          overflow: visible !important;
+          text-overflow: clip !important;
+          white-space: nowrap;
+        }
+        .invoice-read-page-header .ant-page-header-heading-extra {
+          flex-wrap: wrap;
+          row-gap: 8px;
+          margin-block: 0;
+        }
+      `}</style>
       <PageHeader
+        className="invoice-read-page-header"
         onBack={() => {
           if (fromProject) {
             navigate(-1);
