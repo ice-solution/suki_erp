@@ -584,6 +584,13 @@ export default function SupplierQuoteReadItem({ config, selectedItem }) {
           <span style={{ whiteSpace: 'pre-wrap' }}>{currentErp.receiver || '-'}</span>
         </Descriptions.Item>
         <Descriptions.Item label="備註">{currentErp.notes || '-'}</Descriptions.Item>
+        <Descriptions.Item label="內部通訊" span={3}>
+          <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
+              ? String(currentErp.internalCommunication).trim()
+              : '-'}
+          </span>
+        </Descriptions.Item>
         <Descriptions.Item label="簽收單顯示名稱">{currentErp.receiptDisplayName || '-'}</Descriptions.Item>
         <Descriptions.Item label="裝箱方式">{currentErp.packingMethod || '-'}</Descriptions.Item>
         <Descriptions.Item label={translate('Subcontractor Count')}>{currentErp.subcontractorCount || '-'}</Descriptions.Item>

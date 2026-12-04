@@ -846,6 +846,16 @@ export default function QuoteReadItem({ config, selectedItem }) {
           <p style={{ whiteSpace: 'pre-wrap' }}>{currentErp.notes || '-'}</p>
         </Col>
       </Row>
+      <Row gutter={[12, 0]} style={{ marginBottom: 16 }}>
+        <Col span={12}>
+          <p><strong>內部通訊:</strong></p>
+          <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
+              ? String(currentErp.internalCommunication).trim()
+              : '-'}
+          </p>
+        </Col>
+      </Row>
       <Divider />
       <Row gutter={[12, 0]}>
         <Col className="gutter-row" span={11}>

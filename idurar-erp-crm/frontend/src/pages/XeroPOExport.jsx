@@ -92,13 +92,13 @@ export default function XeroPOExport() {
 
       const materials = po.materials || [];
       // 每張 PO 彙總成單一列（避免同一 PO 分多行）
-      let poTotal = 0;
+      let materialsGross = 0;
       let hasAny = false;
       for (const row of materials) {
         if (isNegativeMaterialRow(row)) continue;
         const t = getMaterialRowTotal(row);
         if (t == null || Number.isNaN(Number(t))) continue;
-        poTotal += Number(t);
+        materialsGross += Number(t);
         hasAny = true;
       }
       if (!hasAny) continue;
@@ -106,7 +106,11 @@ export default function XeroPOExport() {
       // Description：該 PO 的供應商 Invoice No.
       const description = supplierInvoice || '-';
       const quantity = 1;
-      const unitAmount = Number(Number(poTotal).toFixed(2));
+      // 優先用單據折扣後 total（例：材料 20350 − discount → 18400）；冇 total 先用材料加總
+      const docTotal = po.total != null && !Number.isNaN(Number(po.total)) ? Number(po.total) : null;
+      const unitAmount = Number(
+        Number(docTotal != null ? docTotal : materialsGross).toFixed(2)
+      );
 
       rows.push(
         [
@@ -260,7 +264,7 @@ export default function XeroPOExport() {
           )}
         </div>
         <p style={{ marginTop: 16, color: '#666', fontSize: 12 }}>
-          僅滙出 S單中 Supplier type = PO 且<strong> Completed（已完成）= 是</strong>的紀錄。以<strong>PO</strong>為單位輸出材料列；整份列表依<strong>InvoiceDate（由新到舊）</strong>排序。CSV 欄位 InvoiceNumber 為 PO 編號；材料<strong>減數</strong>（負數量／負單價／負總價）不輸出；Description 為該 PO 的「供應商 Invoice No.」。
+          僅滙出 S單中 Supplier type = PO 且<strong> Completed（已完成）= 是</strong>的紀錄。以<strong>PO</strong>為單位輸出一列；UnitAmount 用單據<strong>折扣後 total</strong>；整份列表依<strong>InvoiceDate（由新到舊）</strong>排序。CSV 欄位 InvoiceNumber 為 PO 編號；無 total 時先退回正數材料加總；材料<strong>減數</strong>（負數量／負單價／負總價）不計入後備加總；Description 為該 PO 的「供應商 Invoice No.」。
         </p>
 
         {previewRows.length > 0 && (
