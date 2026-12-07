@@ -124,6 +124,7 @@ async function generateSupplierQuoteFinishPdfBuffer(model) {
   }
 
   const templatePath = resolveFinishTemplatePath();
+  const { getPdfPaginationPugLocalsForTemplate } = require('@/helpers/pdfPagination');
   const htmlContent = pug.renderFile(templatePath, {
     model,
     settings,
@@ -133,6 +134,7 @@ async function generateSupplierQuoteFinishPdfBuffer(model) {
     moment,
     isPuppeteer: true,
     paginationDebug: process.env.S_PDF_PAGINATION_DEBUG === '1',
+    ...getPdfPaginationPugLocalsForTemplate('finish', model),
   });
 
   const launchOpts = {

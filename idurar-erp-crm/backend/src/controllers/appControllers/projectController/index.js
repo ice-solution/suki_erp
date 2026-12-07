@@ -16,6 +16,7 @@ const updateSalary = require('./updateSalary');
 const deleteSalary = require('./deleteSalary');
 const addAttendance = require('./addAttendance');
 const getAttendance = require('./getAttendance');
+const getMonthlyWorkDays = require('./getMonthlyWorkDays');
 const updateAttendance = require('./updateAttendance');
 const deleteAttendance = require('./deleteAttendance');
 const recalculateWorkDays = require('./recalculateWorkDays');
@@ -44,6 +45,7 @@ module.exports = {
   deleteSalary,
   addAttendance,
   getAttendance,
+  getMonthlyWorkDays,
   updateAttendance,
   deleteAttendance,
   recalculateWorkDays,

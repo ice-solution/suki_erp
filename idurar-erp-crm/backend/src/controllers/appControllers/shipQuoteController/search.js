@@ -50,6 +50,7 @@ const search = async (req, res) => {
   try {
     const results = await fetchPaginatedByQuoteNumberSort(Model, match, 0, 50, {
       includePrefixRank: false,
+      numberSortDir: -1,
       populate: [
         { path: 'createdBy', select: 'name surname email' },
         { path: 'followUpBy', select: 'name surname email' },

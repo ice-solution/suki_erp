@@ -187,16 +187,56 @@ async function syncWseLastNumberAfterUse(usedNumber) {
   return syncInvoiceLastNumberAfterUse('WSE', usedNumber);
 }
 
+/**
+ * 原子 +1 取得下一號（避免兩個請求讀到同一個 last）。
+ * Setting.settingValue 可能係 number／string，統一用 $inc。
+ */
 async function increaseSupplierQuoteLastNumberByPrefix(prefix) {
   const settingKey = supplierQuoteLastNumberSettingKey(prefix);
-  const last = await readSupplierQuoteLastNumber(prefix);
-  const next = last + 1;
-  await upsertSettingNumber(settingKey, next);
+  const Model = mongoose.model('Setting');
+  const floor = await readSupplierQuoteLastNumber(prefix);
+
+  try {
+    await Model.updateOne(
+      { settingKey },
+      {
+        $setOnInsert: {
+          settingKey,
+          settingCategory: LAST_NUMBER_CATEGORY,
+          valueType: 'number',
+          settingValue: floor,
+        },
+      },
+      { upsert: true }
+    );
+  } catch (e) {
+    if (e.code !== 11000) throw e;
+  }
+
+  // 若計數器落後實際值，先抬到至少 floor
+  await Model.updateOne(
+    { settingKey, settingValue: { $lt: floor } },
+    { $set: { settingValue: floor, valueType: 'number' } }
+  );
+
+  const updated = await Model.findOneAndUpdate(
+    { settingKey },
+    { $inc: { settingValue: 1 }, $set: { valueType: 'number' } },
+    { new: true }
+  ).exec();
+
+  const next = Number(updated?.settingValue);
+  if (!Number.isFinite(next) || next < 1) {
+    const fallback = floor + 1;
+    await upsertSettingNumber(settingKey, fallback);
+    return { settingKey, settingValue: fallback };
+  }
   return { settingKey, settingValue: next };
 }
 
 /**
  * 上單／建立 S 單：可指定 numberPrefix + number，否則自動遞增。
+ * 自動路徑會查重；若撞到已存在號會繼續 $inc 直至空號（最多 20 次）。
  * @param {{ numberPrefix?: string, number?: string }} input
  */
 async function resolveSupplierQuoteNumberForCreate(input = {}) {
@@ -211,8 +251,24 @@ async function resolveSupplierQuoteNumberForCreate(input = {}) {
   }
 
   const prefix = userPrefix || 'S';
-  const inc = await increaseSupplierQuoteLastNumberByPrefix(prefix);
-  return { numberPrefix: prefix, number: String(inc.settingValue) };
+  const maxAttempts = 20;
+  for (let i = 0; i < maxAttempts; i += 1) {
+    const inc = await increaseSupplierQuoteLastNumberByPrefix(prefix);
+    const candidate = String(inc.settingValue);
+    try {
+      await assertSupplierQuoteNumber({ numberPrefix: prefix, number: candidate });
+      return { numberPrefix: prefix, number: candidate };
+    } catch (err) {
+      if (err.statusCode === 400 && /已存在/.test(String(err.message || ''))) {
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  const err = new Error(`無法自動分配可用的 ${prefix} 單編號，請稍後再試或手動填寫`);
+  err.statusCode = 409;
+  throw err;
 }
 
 const VALID_INVOICE_PREFIXES = new Set(['SMI', 'WSE', 'SP']);

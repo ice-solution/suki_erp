@@ -16,11 +16,11 @@ const ALLOWED_ENTITIES = Object.keys(ENTITY_CONFIG);
 const restore = async (req, res) => {
   try {
     const role = String(req.admin?.role || '').trim();
-    if (role !== 'admin' && role !== 'owner') {
+    if (role !== 'admin' && role !== 'owner' && role !== 'management') {
       return res.status(403).json({
         success: false,
         result: null,
-        message: '只有 Admin 可以還原已刪除記錄',
+        message: '只有 Admin / Management 可以還原已刪除記錄',
       });
     }
 

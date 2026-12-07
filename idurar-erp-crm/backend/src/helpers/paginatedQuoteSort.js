@@ -1,7 +1,11 @@
 /**
- * 報價／吊船列表預設排序：
- * - Quote：SML → QU → 其他 prefix；同 prefix 依 number 前段數字升序，再依後綴字母升序
- * - ShipQuote（全為 SML）：依 number 數字升序，再依後綴字母升序
+ * 報價／吊船／S單／發票列表預設排序（方法同發票）：
+ * - 先依各類型 prefix 固定次序
+ * - 同 prefix 內 number（前段數字 → 後綴字母）由大到小
+ * - Quote：SML → QU → 其他
+ * - ShipQuote（全為 SML）：只比 number
+ * - SupplierQuote：S/IP/IH → NO → SWP → Y → 其他
+ * - Invoice：SMI → WSE → SP → 其他
  */
 
 function escapeRegex(str) {
@@ -266,8 +270,8 @@ function sortAddFields(options = {}) {
   return numberFields;
 }
 
-function defaultSortObj(includePrefixRank, numberSortDir = 1) {
-  const dir = numberSortDir === -1 ? -1 : 1;
+function defaultSortObj(includePrefixRank, numberSortDir = -1) {
+  const dir = numberSortDir === 1 ? 1 : -1;
   const numberSort = { _numberNum: dir, _numberSuffix: dir, _numberRaw: dir };
   return includePrefixRank ? { _prefixRank: 1, ...numberSort } : numberSort;
 }
@@ -277,7 +281,7 @@ async function fetchPaginatedByQuoteNumberSort(Model, matchQuery, skip, limit, o
     includePrefixRank = true,
     prefixRankSwitch = PREFIX_RANK_SWITCH,
     populate = [],
-    numberSortDir = 1,
+    numberSortDir = -1,
   } = options;
 
   const orderedIds = await Model.aggregate([
@@ -309,6 +313,7 @@ async function fetchPaginatedBySupplierQuoteNumberSort(Model, matchQuery, skip, 
     ...options,
     includePrefixRank: true,
     prefixRankSwitch: SUPPLIER_QUOTE_PREFIX_RANK_SWITCH,
+    numberSortDir: -1,
   });
 }
 

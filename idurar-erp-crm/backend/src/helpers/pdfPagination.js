@@ -135,24 +135,20 @@ function packRowsIntoPages(rows, midPageCap, lastPageBodyCap, charsPerLine, rowS
   const sumLines = (list) => sumRowLines(list, charsPerLine, rowSafetyFactor);
 
   const totalLines = sumLines(rows);
-  // 全部 items 估計行數仍在一頁正文容量內：整段放同一 chunk（摘要／合計由模板接在同一 item 末頁）
-  if (totalLines <= midPageCap) {
-    return [rows];
-  }
+  // 單頁：必須連「末頁摘要／簽名」預留都裝得下（唔可以只用 midPageCap，否則簽名會頂爆）
   if (totalLines <= lastPageBodyCap) {
     return [rows];
   }
 
-  // 末頁最多 lastPageBodyCap 行 items；盡量將其餘放前面各頁（填滿 midPageCap）
-  let splitAt = 0;
-  for (let s = 1; s <= rows.length; s++) {
+  // 末頁盡量塞滿（取「仍然 ≤ lastPageBodyCap」嘅最大 tail），其餘前面各頁填滿 midPageCap。
+  // 舊邏輯取最小 tail → 末頁只剩 1 項、中間頁半空（SML 半頁問題根源）。
+  let splitAt = rows.length;
+  for (let s = 0; s < rows.length; s += 1) {
     const tailLines = sumLines(rows.slice(s));
-    if (tailLines > 0 && tailLines <= lastPageBodyCap) {
+    if (tailLines <= lastPageBodyCap) {
       splitAt = s;
+      break;
     }
-  }
-  if (splitAt === 0) {
-    splitAt = rows.length;
   }
 
   const head = rows.slice(0, splitAt);
@@ -280,54 +276,89 @@ function estimateNotesExtraClosingLines(notes, charsPerLine = 32) {
 }
 
 const PDF_PAGINATION_PRESETS = {
+  /** 永順報價 QU（較矮 header） */
   wingShunQuote: {
-    charsPerLine: 32,
+    charsPerLine: 36,
     pageHeaderLines: 9,
-    closingBlockLines: 17,
-    pageBodyLines: 38,
+    closingBlockLines: 12,
+    pageBodyLines: 44,
   },
-  /** 超越工程 SML 報價（banner header 較高） */
+  /**
+   * 超越工程 SML 報價（banner header 較高；Puppeteer scale 1.3 + footer 28mm）。
+   * 舊值 mid=26 / last=9 過度保守 → 每頁只塞 2–3 項、半頁空白；已按實頁調高可用行數。
+   */
   supermaxSmlQuote: {
-    charsPerLine: 32,
-    pageHeaderLines: 12,
-    closingBlockLines: 17,
-    pageBodyLines: 38,
+    charsPerLine: 36,
+    pageHeaderLines: 11,
+    closingBlockLines: 12,
+    pageBodyLines: 44,
   },
   wingShunShipRenewal: {
-    charsPerLine: 32,
+    charsPerLine: 36,
     pageHeaderLines: 10,
-    closingBlockLines: 17,
-    pageBodyLines: 38,
+    closingBlockLines: 12,
+    pageBodyLines: 44,
   },
   supermaxShipRenewal: {
-    charsPerLine: 34,
-    pageHeaderLines: 12,
-    closingBlockLines: 17,
-    pageBodyLines: 36,
+    charsPerLine: 36,
+    pageHeaderLines: 11,
+    closingBlockLines: 12,
+    pageBodyLines: 42,
   },
   supermaxShipRental: {
-    charsPerLine: 34,
-    pageHeaderLines: 12,
-    closingBlockLines: 17,
-    pageBodyLines: 36,
+    charsPerLine: 36,
+    pageHeaderLines: 11,
+    closingBlockLines: 12,
+    pageBodyLines: 42,
   },
   wingShunWse: {
-    charsPerLine: 32,
-    pageHeaderLines: 12,
-    closingBlockLines: 14,
-    pageBodyLines: 38,
+    charsPerLine: 36,
+    pageHeaderLines: 11,
+    closingBlockLines: 12,
+    pageBodyLines: 44,
   },
+  /** 超越工程發票 SMI／同類表格式 */
+  supermaxSmiInvoice: {
+    charsPerLine: 36,
+    pageHeaderLines: 11,
+    closingBlockLines: 12,
+    pageBodyLines: 44,
+  },
+  /**
+   * 超越工程 S 單／簽收單（header 資訊列較多；末頁備註較短）
+   * 舊 inline S_PDF_MAX=30 + safety 1.25 易半頁空。
+   */
+  supermaxSupplierS: {
+    charsPerLine: 34,
+    pageHeaderLines: 14,
+    closingBlockLines: 8,
+    pageBodyLines: 44,
+  },
+  /** Y／IP／SWP／finish 等表格式 S 單變體 */
+  supermaxSupplierVariant: {
+    charsPerLine: 34,
+    pageHeaderLines: 12,
+    closingBlockLines: 10,
+    pageBodyLines: 44,
+  },
+  /**
+   * 吊船租賃「附加項目」：獨立分頁、無簽名預留；用行數打包（唔再用固定 N 筆）。
+   */
   shipQuoteRentalExtra: {
     charsPerLine: 40,
     pageHeaderLines: 12,
     closingBlockLines: 0,
-    pageBodyLines: 34,
+    pageBodyLines: 44,
   },
+  /**
+   * 吊船租賃「租賃說明」：末頁有付款／有效期／簽名。
+   * 舊 lastCap≈18 → 11 條說明被迫拆成「3 條一頁 + 8 條一頁」半空；調高令常規說明可一頁裝完。
+   */
   shipQuoteRentalTerms: {
     charsPerLine: 38,
-    pageHeaderLines: 12,
-    closingBlockLines: 17,
-    pageBodyLines: 38,
+    pageHeaderLines: 11,
+    closingBlockLines: 8,
+    pageBodyLines: 46,
   },
 };
 
@@ -337,6 +368,16 @@ const TEMPLATE_PRESET_MAP = {
   'shipquote-renewal': 'supermaxShipRenewal',
   wse: 'wingShunWse',
   'shipquote-rental': 'supermaxShipRental',
+  smi: 'supermaxSmiInvoice',
+  s: 'supermaxSupplierS',
+  's-renewal': 'supermaxSupplierS',
+  's-rental': 'supermaxSupplierS',
+  y: 'supermaxSupplierVariant',
+  ip: 'supermaxSupplierVariant',
+  ih: 'supermaxSupplierVariant',
+  swp: 'supermaxSupplierVariant',
+  finish: 'supermaxSupplierVariant',
+  'wse-receipt': 'wingShunWse',
 };
 
 function getPresetOptions(presetKey, overrides = {}) {
@@ -421,17 +462,18 @@ function buildRentalExtraPageChunks(model) {
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
   const opts = getPresetOptions('shipQuoteRentalExtra');
-  const rowsPerPage = Math.max(4, opts.pageBodyLines - opts.pageHeaderLines - 2);
-  const chunks = [];
-  for (let i = 0; i < rentalRows.length; i += rowsPerPage) {
-    chunks.push(
-      rentalRows.slice(i, i + rowsPerPage).map((row) => ({
-        ...row,
-        contentText: row.description,
-      }))
-    );
-  }
-  return chunks.length ? chunks : [[]];
+  const displayRows = rentalRows.map((row) => ({
+    ...row,
+    contentText: row.description,
+  }));
+  // 附加項目頁無簽名：midCap ≈ lastCap；用同一套「末頁盡量塞滿」打包
+  return packRowsIntoPages(
+    displayRows,
+    Math.max(6, opts.pageBodyLines - opts.pageHeaderLines),
+    Math.max(6, opts.pageBodyLines - opts.pageHeaderLines - (opts.closingBlockLines || 0)),
+    opts.charsPerLine,
+    opts.rowSafetyFactor ?? 1.05
+  );
 }
 
 function buildRentalTermsClosing(model, moment) {

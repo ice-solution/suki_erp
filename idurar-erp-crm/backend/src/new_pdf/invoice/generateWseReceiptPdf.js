@@ -72,6 +72,7 @@ async function generateWseReceiptPdfBuffer(model) {
   settings.public_server_file = process.env.PUBLIC_SERVER_FILE || '';
   attachPdfBrandImages(settings);
 
+  const { getPdfPaginationPugLocalsForTemplate } = require('@/helpers/pdfPagination');
   const htmlContent = pug.renderFile(resolveWseReceiptTemplatePath(), {
     model,
     settings,
@@ -82,6 +83,7 @@ async function generateWseReceiptPdfBuffer(model) {
     formatDiscountMoneyForPdf,
     moment,
     isPuppeteer: true,
+    ...getPdfPaginationPugLocalsForTemplate('wse-receipt', model),
   });
 
   const launchOpts = {

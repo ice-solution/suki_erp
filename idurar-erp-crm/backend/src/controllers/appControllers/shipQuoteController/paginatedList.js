@@ -51,8 +51,10 @@ const paginatedList = async (req, res) => {
   let count;
 
   if (!sortBy) {
+    // 預設：SML number 由大到小（同發票）
     result = await fetchPaginatedByQuoteNumberSort(Model, matchQuery, skip, limit, {
       includePrefixRank: false,
+      numberSortDir: -1,
       populate: [
         { path: 'createdBy', select: 'name surname email' },
         { path: 'followUpBy', select: 'name surname email' },

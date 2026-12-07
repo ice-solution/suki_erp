@@ -98,6 +98,7 @@ const AdminUserList = () => {
             <Select options={[
               { value: 'owner', label: 'owner' },
               { value: 'admin', label: 'admin' },
+              { value: 'management', label: 'management' },
               { value: 'user', label: 'user' }
             ]} />
           </Form.Item>

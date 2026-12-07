@@ -486,22 +486,19 @@ export default function InvoiceReadItem({ config, selectedItem }) {
         <Descriptions.Item label="跟單人">{followUpDisplayName(currentErp)}</Descriptions.Item>
         <Descriptions.Item label="修改時間">{currentErp.modified_at ? dayjs(currentErp.modified_at).format('YYYY-MM-DD HH:mm') : '-'}</Descriptions.Item>
         <Descriptions.Item label="修改人">{currentErp.updatedBy ? (currentErp.updatedBy.name + (currentErp.updatedBy.surname ? ' ' + currentErp.updatedBy.surname : '') || currentErp.updatedBy.email || '-') : '-'}</Descriptions.Item>
+        <Descriptions.Item label="內部通訊" span={3}>
+          <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
+              ? String(currentErp.internalCommunication).trim()
+              : '-'}
+          </span>
+        </Descriptions.Item>
       </Descriptions>
       
       <Row gutter={[12, 0]} style={{ marginTop: 16, marginBottom: 16 }}>
         <Col span={12}>
           <p><strong>{translate('Project Address')}:</strong></p>
           <p>{currentErp.address || '-'}</p>
-        </Col>
-      </Row>
-      <Row gutter={[12, 0]} style={{ marginBottom: 16 }}>
-        <Col span={12}>
-          <p><strong>內部通訊:</strong></p>
-          <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
-              ? String(currentErp.internalCommunication).trim()
-              : '-'}
-          </p>
         </Col>
       </Row>
       <Divider />

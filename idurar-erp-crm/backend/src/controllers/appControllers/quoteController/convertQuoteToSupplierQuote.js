@@ -195,7 +195,19 @@ const convertQuoteToSupplierQuote = async (req, res) => {
       supplierQuoteData.supplier = defaultSupplierId;
     }
 
-    const supplierQuote = await new SupplierQuoteModel(supplierQuoteData).save();
+    let supplierQuote;
+    try {
+      supplierQuote = await new SupplierQuoteModel(supplierQuoteData).save();
+    } catch (saveErr) {
+      if (saveErr && (saveErr.code === 11000 || saveErr.code === 11001)) {
+        return res.status(400).json({
+          success: false,
+          result: null,
+          message: `S 單編號 ${supplierQuotePrefix}-${supplierQuoteNumber} 已存在（可能同時有人上單），請改用新編號再試`,
+        });
+      }
+      throw saveErr;
+    }
 
     // 同步到 Project Management：讓 project 詳情可即時見到新 S 單
     if (linkedProject && linkedProject._id) {

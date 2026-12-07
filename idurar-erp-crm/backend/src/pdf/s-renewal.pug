@@ -230,42 +230,7 @@ body
     - const quoteNumber = model.invoiceNumber || ''
     - const docDate = model.openDate ? moment(model.openDate).utcOffset(480).format('DD/MM/YYYY') : '-'
     - const itemsOnly = model.items || []
-    -
-      // 行數估算分頁（取代固定 8 筆）：保守係數避免 overlay
-      const S_PDF_CHARS_PER_LINE = 24
-      const S_PDF_SAFETY_FACTOR = 1.25
-      const S_PDF_MAX_LINES_PER_PAGE = 30
-      function buildItemContentText(item) {
-        const name = (item.itemName || '').replace(/^\s*\d+[\.\)]?\s*/, '').trim()
-        const desc = item.description ? ' ' + item.description : ''
-        return (name + desc).trim() || '-'
-      }
-      function estimateItemContentLines(item) {
-        const text = buildItemContentText(item)
-        let lines = 0
-        const parts = String(text).split(/\r\n|\n|\r/)
-        for (let pi = 0; pi < parts.length; pi++) {
-          const seg = parts[pi]
-          lines += Math.max(1, Math.ceil(seg.length / S_PDF_CHARS_PER_LINE))
-        }
-        return Math.ceil(lines * S_PDF_SAFETY_FACTOR) + 1
-      }
-      const itemChunks = []
-      let curChunk = []
-      let curLines = 0
-      for (let ii = 0; ii < itemsOnly.length; ii++) {
-        const it = itemsOnly[ii]
-        const L = estimateItemContentLines(it)
-        if (curChunk.length > 0 && curLines + L > S_PDF_MAX_LINES_PER_PAGE) {
-          itemChunks.push(curChunk)
-          curChunk = []
-          curLines = 0
-        }
-        curChunk.push(it)
-        curLines += L
-      }
-      if (curChunk.length > 0) itemChunks.push(curChunk)
-      if (itemChunks.length === 0) itemChunks.push([])
+    - var itemChunks = itemChunks || [[]]
     - const subTotal = model.subTotal != null ? model.subTotal : itemsOnly.reduce((s, i) => s + (i.total != null ? i.total : (i.quantity || 0) * (i.price || 0)), 0)
     - const discount = model.discount != null ? model.discount : 0
     - const discountTotal = model.discountTotal != null ? model.discountTotal : (subTotal * discount / 100)
@@ -312,13 +277,14 @@ body
                 th.col-unit 單價 HKD$
                 th.col-amount 金額 HKD$
             tbody
-              each item, idx in chunk
-                - const contentText = (item.itemName || '').replace(/^\s*\d+[\.\)]?\s*/, '').trim() + (item.description ? ' ' + item.description : '')
+              each row, idx in chunk
+                - const item = row.item != null ? row.item : row
+                - const contentText = row.contentText != null ? row.contentText : ((item.itemName || '').replace(/^\s*\d+[\.\)]?\s*/, '').trim() + (item.description ? ' ' + item.description : ''))
                 - const unitLabel = item.unit ? String(item.unit) : 'JOB'
                 tr
-                  td.col-no #{serialBase + idx + 1}
+                  td.col-no #{row.showMeta === false ? '' : (row.itemIndex != null ? row.itemIndex + 1 : (serialBase + idx + 1))}
                   td.col-content #{contentText}
-                  td.col-qty #{item.quantity != null ? item.quantity : ''} / #{unitLabel}
+                  td.col-qty #{row.showMeta === false ? '' : ((item.quantity != null ? item.quantity : '') + ' / ' + unitLabel)}
                   td.col-unit.num #{item.price != null ? moneyFormatter({ amount: item.price, currency_code: currency }) + ' / ' + unitLabel : ''}
                   td.col-amount.num #{item.total != null ? moneyFormatter({ amount: item.total, currency_code: currency }) : (item.price != null && item.quantity != null ? moneyFormatter({ amount: item.price * item.quantity, currency_code: currency }) : '')}
               if chunk.length === 0

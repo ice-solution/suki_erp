@@ -97,7 +97,9 @@ async function generateInvoicePdfBuffer(model) {
     isPuppeteer: true,
     resolvePdfDisplayUnitPrice,
     invoiceHasLineProjectPercentage,
-    ...(templateBasename === 'wse' ? getPdfPaginationPugLocalsForTemplate('wse', model) : {}),
+    ...(['wse', 'smi'].includes(templateBasename)
+      ? getPdfPaginationPugLocalsForTemplate(templateBasename, model)
+      : {}),
   });
 
   const launchOpts = {

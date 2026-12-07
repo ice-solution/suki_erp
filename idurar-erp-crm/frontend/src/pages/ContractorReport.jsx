@@ -8,6 +8,7 @@ import { ErpLayout } from '@/layout';
 import { request } from '@/request';
 import { useMoney } from '@/settings';
 import { openSpaPathInNewTab } from '@/utils/openSpaPathInNewTab';
+import { patchDetailDatesColumn } from '@/utils/xlsxDetailDates';
 import * as XLSX from 'xlsx';
 
 const { Text } = Typography;
@@ -110,12 +111,13 @@ export default function ContractorReport() {
           日薪: emp.dailySalary ?? 0,
           上班總天數: emp.totalWorkDays || 0,
           總工資: emp.totalSalary ?? 0,
-          詳細日期: (emp.workDates || []).join(', '),
+          詳細日期: (emp.workDates || []).join('\n'),
         });
       });
     });
 
     const ws = XLSX.utils.json_to_sheet(rows);
+    patchDetailDatesColumn(ws, '詳細日期');
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '承辦商報告');
     const filename = `承辦商報告_${reportData.contractor?.name || 'report'}.xlsx`;

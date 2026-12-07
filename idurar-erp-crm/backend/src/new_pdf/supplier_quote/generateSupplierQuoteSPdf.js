@@ -15,6 +15,7 @@ const useLanguage = require('@/locale/useLanguage');
 const { useMoney, useDate } = require('@/settings');
 const { buildSuperMaxImageFooterTemplate } = require('../shared/quotePdfFooterTemplate');
 const { attachPdfBrandImages } = require('../shared/pdfBrandImages');
+const { getPdfPaginationPugLocalsForTemplate } = require('@/helpers/pdfPagination');
 
 /** 與 pdfController.resolveLogoSettingKey('supplierquote', …) 一致：S／Y／IH／SWP／PO 用各自 logo（版面同 s.pug） */
 function resolveLogoSettingKeyForSupplierQuoteS(result) {
@@ -88,6 +89,7 @@ async function generateSupplierQuoteSPdfBuffer(model) {
     isPuppeteer: true,
     /** 設 `S_PDF_PAGINATION_DEBUG=1` 時，s.pug 會在最後多一頁輸出分頁估算 JSON 供檢查 */
     paginationDebug: process.env.S_PDF_PAGINATION_DEBUG === '1',
+    ...getPdfPaginationPugLocalsForTemplate('s', model),
   });
 
   const launchOpts = {

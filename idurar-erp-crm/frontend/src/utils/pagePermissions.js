@@ -49,7 +49,7 @@ export function normalizePermissions(perms) {
 }
 
 export function hasPermission({ perms, key, role }) {
-  // Owner/Admin 預設全開
+  // Owner/Admin 預設全開；management / user 必須睇 permissions 表
   if (role === 'owner' || role === 'admin') return true;
   const normalized = normalizePermissions(perms);
   if (normalized === null) return true;
@@ -62,13 +62,13 @@ export function hasPermission({ perms, key, role }) {
   return false;
 }
 
-/** 僅 owner / admin 可刪除業務記錄（一般 user 隱藏 del 按鈕） */
+/** owner / admin / management 可刪除業務記錄（一般 user 隱藏 del 按鈕） */
 export function canDeleteRecords(role) {
-  return role === 'admin' || role === 'owner';
+  return role === 'admin' || role === 'owner' || role === 'management';
 }
 
-/** 僅 owner / admin 可還原已刪除記錄 */
+/** owner / admin / management 可還原已刪除記錄（頁面仍需有 deleted-records 權限） */
 export function canRestoreDeletedRecords(role) {
-  return role === 'admin' || role === 'owner';
+  return role === 'admin' || role === 'owner' || role === 'management';
 }
 

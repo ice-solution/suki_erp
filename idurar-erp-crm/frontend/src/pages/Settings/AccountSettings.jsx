@@ -22,6 +22,7 @@ import { useCanDeleteRecords } from '@/hooks/useCanDeleteRecords';
 const ROLE_OPTIONS = [
   { value: 'owner', label: 'Owner' },
   { value: 'admin', label: 'Admin' },
+  { value: 'management', label: 'Management' },
   { value: 'user', label: 'User' },
 ];
 
@@ -209,7 +210,8 @@ export default function AccountSettings() {
       }
     >
       <p style={{ marginBottom: 16, color: '#666' }}>
-        在此建立與管理系統登入帳號。新增帳號時請設定密碼（至少 8 個字元）；日後可透過「重設密碼」修改。角色：Owner / Admin 具較高權限，User 為一般使用者。
+        在此建立與管理系統登入帳號。新增帳號時請設定密碼（至少 8 個字元）；日後可透過「重設密碼」修改。
+        角色：Owner／Admin 全開頁面並可刪除；Management 可刪除，但頁面仍受下方「頁面權限」控管；User 為一般使用者（無刪除，頁面受權限表控管）。
       </p>
       <Table
         dataSource={list}

@@ -9,10 +9,35 @@ function getAttendanceDayValue(attendance) {
 }
 
 /**
+ * 由打咭陣列加總工作天數（香港日曆日）。
+ * 可選 startKey／endKey（YYYY-MM-DD，含頭尾）只計該月／區間。
+ * 同一日多筆取最大值（全日優先於半日）。
+ */
+function sumWorkDaysFromRecords(attendanceRecords, { startKey = null, endKey = null } = {}) {
+  const dayByDate = new Map();
+  (attendanceRecords || []).forEach((attendance) => {
+    const dateStr = toHongKongDateKey(attendance.checkInDate);
+    if (!dateStr) return;
+    if (startKey && dateStr < startKey) return;
+    if (endKey && dateStr > endKey) return;
+    const value = getAttendanceDayValue(attendance);
+    const prev = dayByDate.get(dateStr) || 0;
+    if (value > prev) dayByDate.set(dateStr, value);
+  });
+
+  let workDays = 0;
+  dayByDate.forEach((v) => {
+    workDays += v;
+  });
+  return workDays;
+}
+
+/**
  * 根據打咭記錄計算指定員工的工作天數
  * 全日計 1 天，半日計 0.5 天（同一日僅一筆）
+ * options.startKey / endKey：可選，只計香港日曆區間（用於每月工作天數）
  */
-const calculateWorkDaysFromAttendance = async (projectId, contractorEmployeeId) => {
+const calculateWorkDaysFromAttendance = async (projectId, contractorEmployeeId, options = {}) => {
   try {
     const project = await Project.findById(projectId);
     if (!project) {
@@ -26,24 +51,13 @@ const calculateWorkDaysFromAttendance = async (projectId, contractorEmployeeId) 
     });
 
     console.log(
-      `[calculateWorkDaysFromAttendance] 項目 ${projectId}，員工 ${contractorEmployeeId} 有 ${attendanceRecords.length} 條打咭記錄`
+      `[calculateWorkDaysFromAttendance] 項目 ${projectId}，員工 ${contractorEmployeeId} 有 ${attendanceRecords.length} 條打咭記錄` +
+        (options.startKey || options.endKey
+          ? `（區間 ${options.startKey || '…'} ~ ${options.endKey || '…'}）`
+          : '')
     );
 
-    // 同一日若理論上有多筆，取該日最大值（全日優先於半日）
-    const dayByDate = new Map();
-    attendanceRecords.forEach((attendance) => {
-      const dateStr = toHongKongDateKey(attendance.checkInDate);
-      if (!dateStr) return;
-      const value = getAttendanceDayValue(attendance);
-      const prev = dayByDate.get(dateStr) || 0;
-      if (value > prev) dayByDate.set(dateStr, value);
-    });
-
-    let workDays = 0;
-    dayByDate.forEach((v) => {
-      workDays += v;
-    });
-    return workDays;
+    return sumWorkDaysFromRecords(attendanceRecords, options);
   } catch (error) {
     console.error('計算工作天數錯誤:', error);
     throw error;
@@ -104,4 +118,5 @@ module.exports = {
   calculateWorkDaysFromAttendance,
   recalculateAllWorkDays,
   getAttendanceDayValue,
+  sumWorkDaysFromRecords,
 };

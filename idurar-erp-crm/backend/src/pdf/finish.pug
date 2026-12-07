@@ -219,61 +219,8 @@ body
     - const contactPersonPdf = (model.contactPerson != null && String(model.contactPerson).trim()) ? String(model.contactPerson).trim() : ''
     - const quoteNumber = model.invoiceNumber || ''
     - const itemsOnly = model.items || []
-    -
-      // 行數估算分頁（取代固定 8 筆）：與 tbody 內 contentText 邏輯一致；保守係數避免 overlay
-      const S_PDF_CHARS_PER_LINE = 26
-      const S_PDF_SAFETY_FACTOR = 1.25
-      const S_PDF_MAX_LINES_PER_PAGE = 30
-      function buildSItemContentText(item) {
-        const name = (item.itemName || '').replace(/^\s*\d+[\.\)]?\s*/, '').trim()
-        const desc = item.description ? ' ' + item.description : ''
-        return (name + desc).trim() || '-'
-      }
-      function estimateItemContentLines(item) {
-        const text = buildSItemContentText(item)
-        let lines = 0
-        const parts = String(text).split(/\r\n|\n|\r/)
-        for (let pi = 0; pi < parts.length; pi++) {
-          const seg = parts[pi]
-          lines += Math.max(1, Math.ceil(seg.length / S_PDF_CHARS_PER_LINE))
-        }
-        return Math.ceil(lines * S_PDF_SAFETY_FACTOR) + 1
-      }
-      const itemChunks = []
-      let curChunk = []
-      let curLines = 0
-      const chunkMeta = []
-      for (let ii = 0; ii < itemsOnly.length; ii++) {
-        const it = itemsOnly[ii]
-        const L = estimateItemContentLines(it)
-        if (curChunk.length > 0 && curLines + L > S_PDF_MAX_LINES_PER_PAGE) {
-          itemChunks.push(curChunk)
-          chunkMeta.push({ items: curChunk.length, lineSum: curLines })
-          curChunk = []
-          curLines = 0
-        }
-        curChunk.push(it)
-        curLines += L
-      }
-      if (curChunk.length > 0) {
-        itemChunks.push(curChunk)
-        chunkMeta.push({ items: curChunk.length, lineSum: curLines })
-      }
-      if (itemChunks.length === 0) itemChunks.push([])
-      const paginationDebugSummary = JSON.stringify({
-        note: 'Puppeteer page.pdf({ format: A4, scale: 1.3 }) — 實際折行與 CHARS_PER_LINE 有關，可調 S_PDF_CHARS_PER_LINE / S_PDF_MAX_LINES_PER_PAGE',
-        S_PDF_CHARS_PER_LINE,
-        S_PDF_SAFETY_FACTOR,
-        S_PDF_MAX_LINES_PER_PAGE,
-        itemCount: itemsOnly.length,
-        chunkCount: itemChunks.length,
-        chunkMeta,
-        perItem: itemsOnly.map((it, i) => ({
-          n: i + 1,
-          estLines: estimateItemContentLines(it),
-          preview: buildSItemContentText(it).slice(0, 120),
-        })),
-      }, null, 2)
+    - var itemChunks = itemChunks || [[]]
+    - var paginationDebugSummary = (typeof paginationMeta !== 'undefined' && paginationMeta) ? JSON.stringify(paginationMeta, null, 2) : ''
     - const currency = model.currency || 'HKD'
     - var serialBase = 0
 
@@ -313,13 +260,14 @@ body
                 th.col-content 工程內容
                 th.col-qty 數量 / 單位
             tbody
-              each item, idx in chunk
-                - const contentText = (item.itemName || '').replace(/^\s*\d+[\.\)]?\s*/, '').trim() + (item.description ? ' ' + item.description : '')
+              each row, idx in chunk
+                - const item = row.item != null ? row.item : row
+                - const contentText = row.contentText != null ? row.contentText : ((item.itemName || '').replace(/^\s*\d+[\.\)]?\s*/, '').trim() + (item.description ? ' ' + item.description : ''))
                 - const unitLabel = item.unit ? String(item.unit) : 'JOB'
                 tr
-                  td.col-no #{serialBase + idx + 1}
+                  td.col-no #{row.showMeta === false ? '' : (row.itemIndex != null ? row.itemIndex + 1 : (serialBase + idx + 1))}
                   td.col-content #{contentText}
-                  td.col-qty #{item.quantity != null ? item.quantity : ''} / #{unitLabel}
+                  td.col-qty #{row.showMeta === false ? '' : ((item.quantity != null ? item.quantity : '') + ' / ' + unitLabel)}
               if chunk.length === 0
                 tr
                   td(colspan='3' style='text-align:center') 無項目

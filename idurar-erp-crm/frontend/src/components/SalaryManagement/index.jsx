@@ -36,6 +36,11 @@ import { request } from '@/request';
 import axios from 'axios';
 import dayjs from 'dayjs';
 import { useCanDeleteRecords } from '@/hooks/useCanDeleteRecords';
+import {
+  hongKongMonthBounds,
+  hongKongNow,
+  toHongKongDateKey,
+} from '@/utils/hongKongTime';
 
 const { Option } = Select;
 
@@ -52,8 +57,17 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
   const [contractorEmployees, setContractorEmployees] = useState([]);
   const [employeesLoading, setEmployeesLoading] = useState(false);
   
+  // 顯示月份 YYYY-MM（香港 GMT+8：該月 1 號～月底）
+  const [viewMonthKey, setViewMonthKey] = useState(
+    () => hongKongMonthBounds(hongKongNow())?.yearMonth
+  );
+  const [monthlyWorkDaysByEmployee, setMonthlyWorkDaysByEmployee] = useState({});
+  const monthBounds = hongKongMonthBounds(viewMonthKey);
+  const viewMonth = monthBounds?.monthDayjs || null;
+
   // 打咭記錄相關狀態
   const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [employeeAllAttendance, setEmployeeAllAttendance] = useState([]);
   const [attendanceDrawerVisible, setAttendanceDrawerVisible] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [attendanceModalVisible, setAttendanceModalVisible] = useState(false);
@@ -76,6 +90,16 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     }
   }, [projectId]);
 
+  useEffect(() => {
+    if (projectId && viewMonthKey) {
+      fetchMonthlyWorkDays(viewMonthKey);
+      if (attendanceDrawerVisible && selectedEmployee?._id) {
+        fetchAttendanceRecords(selectedEmployee._id, viewMonthKey);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只跟月份／項目；開抽屜由 handleViewAttendance 拉
+  }, [projectId, viewMonthKey]);
+
   const fetchSalaries = async () => {
     try {
       setLoading(true);
@@ -88,6 +112,30 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const fetchMonthlyWorkDays = async (yearMonth) => {
+    try {
+      const month = yearMonth || viewMonthKey;
+      if (!month) return;
+      const response = await request.get({
+        entity: `project/${projectId}/monthly-workdays`,
+        params: { month },
+      });
+      if (response.success) {
+        setMonthlyWorkDaysByEmployee(response.result?.workDaysByEmployee || {});
+      }
+    } catch (error) {
+      console.error('獲取每月工作天數失敗:', error);
+      setMonthlyWorkDaysByEmployee({});
+    }
+  };
+
+  const getEmployeeMonthlyWorkDays = (employee) => {
+    const empId = String(employee?._id || employee || '');
+    if (!empId) return 0;
+    const val = monthlyWorkDaysByEmployee[empId];
+    return Number(val) || 0;
   };
 
   const fetchContractorEmployees = async () => {
@@ -178,13 +226,15 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     }
   };
 
-  // 打咭記錄相關函數
-  const fetchAttendanceRecords = async (employeeId = null) => {
+  // 打咭記錄相關函數（預設只取香港顯示月份 1 號～月底）
+  const fetchAttendanceRecords = async (employeeId = null, yearMonth = null) => {
     try {
-      const params = employeeId ? { contractorEmployee: employeeId } : {};
-      const response = await request.get({ 
+      const month = yearMonth || viewMonthKey;
+      const params = { month };
+      if (employeeId) params.contractorEmployee = employeeId;
+      const response = await request.get({
         entity: `project/${projectId}/attendance`,
-        params 
+        params,
       });
       if (response.success) {
         setAttendanceRecords(response.result);
@@ -194,33 +244,56 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     }
   };
 
+  /** 全期打咭（只用於重複日期檢查；顯示仍用按月） */
+  const fetchEmployeeAllAttendance = async (employeeId) => {
+    if (!employeeId) {
+      setEmployeeAllAttendance([]);
+      return;
+    }
+    try {
+      const response = await request.get({
+        entity: `project/${projectId}/attendance`,
+        params: { contractorEmployee: employeeId },
+      });
+      if (response.success) {
+        setEmployeeAllAttendance(response.result || []);
+      }
+    } catch (error) {
+      console.error('獲取員工全期打咭失敗:', error);
+      setEmployeeAllAttendance([]);
+    }
+  };
+
   const handleViewAttendance = async (employee) => {
     setSelectedEmployee(employee);
     await fetchAttendanceRecords(employee._id);
     setAttendanceDrawerVisible(true);
   };
 
-  const handleAddAttendance = (employee = null) => {
+  const handleAddAttendance = async (employee = null) => {
     setSelectedEmployee(employee);
     setEditingAttendance(null);
     attendanceForm.resetFields();
     attendanceForm.setFieldsValue({
       contractorEmployee: employee?._id,
-      checkInDate: dayjs(),
+      checkInDate: hongKongNow(),
       dayType: 'full',
     });
+    await fetchEmployeeAllAttendance(employee?._id);
     setAttendanceModalVisible(true);
   };
 
-  const handleEditAttendance = (record) => {
+  const handleEditAttendance = async (record) => {
     setEditingAttendance(record);
     const empId = record.contractorEmployee?._id || record.contractorEmployee;
+    const dateKey = toHongKongDateKey(record.checkInDate);
     attendanceForm.setFieldsValue({
       contractorEmployee: empId,
-      checkInDate: record.checkInDate ? dayjs(record.checkInDate) : null,
+      checkInDate: dateKey ? dayjs(dateKey) : null,
       dayType: record.dayType === 'half' ? 'half' : 'full',
       notes: record.notes || '',
     });
+    await fetchEmployeeAllAttendance(empId);
     setAttendanceModalVisible(true);
   };
 
@@ -228,12 +301,12 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     try {
       const dateKey = values.checkInDate.format('YYYY-MM-DD');
       const employeeId = values.contractorEmployee;
-      const alreadyChecked = attendanceRecords.some((r) => {
+      const alreadyChecked = employeeAllAttendance.some((r) => {
         if (editingAttendance && String(r._id) === String(editingAttendance._id)) return false;
         const empId = r.contractorEmployee?._id || r.contractorEmployee;
         return (
           String(empId) === String(employeeId) &&
-          dayjs(r.checkInDate).format('YYYY-MM-DD') === dateKey
+          toHongKongDateKey(r.checkInDate) === dateKey
         );
       });
       if (alreadyChecked) {
@@ -266,6 +339,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
         setAttendanceModalVisible(false);
         setEditingAttendance(null);
         fetchAttendanceRecords(selectedEmployee?._id);
+        fetchMonthlyWorkDays();
         fetchSalaries();
       } else {
         message.error(
@@ -289,6 +363,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
       if (response.data?.success) {
         message.success('打咭記錄刪除成功');
         fetchAttendanceRecords(selectedEmployee?._id);
+        fetchMonthlyWorkDays();
         fetchSalaries();
       } else {
         message.error(response.data?.message || '刪除打咭記錄失敗');
@@ -324,6 +399,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
       if (response.success) {
         message.success('工作天數重新計算成功');
         fetchSalaries();
+        fetchMonthlyWorkDays();
       } else {
         message.error('重新計算失敗：' + (response.message || '未知錯誤'));
       }
@@ -333,6 +409,12 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     } finally {
       setRecalculating(false);
     }
+  };
+
+  const handleViewMonthChange = (value) => {
+    if (!value) return;
+    // DatePicker 牆鐘年月 → YYYY-MM；後端／計算一律當香港月
+    setViewMonthKey(value.format('YYYY-MM'));
   };
 
   // 計算總人工成本
@@ -406,11 +488,12 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
         (a.paidLeaveAmount ?? a.paidLeaveDays ?? 0) - (b.paidLeaveAmount ?? b.paidLeaveDays ?? 0),
     },
     {
-      title: '工作天數',
-      dataIndex: 'workDays',
-      key: 'workDays',
-      render: (days) => `${Number(days) || 0} 天`,
-      sorter: (a, b) => a.workDays - b.workDays,
+      title: '工作天數(每月)',
+      key: 'monthlyWorkDays',
+      render: (_, record) => `${getEmployeeMonthlyWorkDays(record.contractorEmployee)} 天`,
+      sorter: (a, b) =>
+        getEmployeeMonthlyWorkDays(a.contractorEmployee) -
+        getEmployeeMonthlyWorkDays(b.contractorEmployee),
     },
     {
       title: '總人工',
@@ -483,7 +566,16 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
       }
       size="small"
       extra={
-        <Space>
+        <Space wrap>
+          <span style={{ fontSize: 13 }}>顯示月份</span>
+          <DatePicker
+            picker="month"
+            value={viewMonth}
+            onChange={handleViewMonthChange}
+            allowClear={false}
+            format="YYYY-MM"
+            size="small"
+          />
           <Button 
             icon={<ClockCircleOutlined />} 
             onClick={handleRecalculateWorkDays}
@@ -505,7 +597,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     >
       {/* 統計信息 */}
       <Row gutter={[16, 16]} style={{ marginBottom: '16px' }}>
-        <Col span={8}>
+        <Col span={6}>
           <Statistic 
             title="總人工成本" 
             value={totalSalaryCost} 
@@ -513,19 +605,29 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
             valueStyle={{ color: '#1890ff' }}
           />
         </Col>
-        <Col span={8}>
+        <Col span={6}>
           <Statistic 
             title="記錄數量" 
             value={salaries.length} 
             suffix="條"
           />
         </Col>
-        <Col span={8}>
+        <Col span={6}>
           <Statistic 
             title="已分配員工" 
             value={assignedEmployees.length} 
             suffix="人"
           />
+        </Col>
+        <Col span={6}>
+          <div>
+            <div style={{ color: 'rgba(0,0,0,0.45)', fontSize: 14, marginBottom: 4 }}>
+              當月區間（香港 GMT+8）
+            </div>
+            <div style={{ fontSize: 14, fontWeight: 500 }}>
+              {monthBounds ? `${monthBounds.startDate} ~ ${monthBounds.endDate}` : '-'}
+            </div>
+          </div>
         </Col>
       </Row>
 
@@ -686,7 +788,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
         </Form>
       </Modal>
 
-      {/* 打咭記錄抽屜 */}
+      {/* 打咭記錄抽屜（按香港月份顯示） */}
       <Drawer
         title={`${selectedEmployee?.name || ''} 的打咭記錄`}
         placement="right"
@@ -694,15 +796,33 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
         open={attendanceDrawerVisible}
         onClose={() => setAttendanceDrawerVisible(false)}
         extra={
-          <Button 
-            type="primary" 
-            icon={<PlusOutlined />}
-            onClick={() => handleAddAttendance(selectedEmployee)}
-          >
-            添加打咭記錄
-          </Button>
+          <Space>
+            <DatePicker
+              picker="month"
+              value={viewMonth}
+              onChange={handleViewMonthChange}
+              allowClear={false}
+              format="YYYY-MM"
+              size="small"
+            />
+            <Button 
+              type="primary" 
+              icon={<PlusOutlined />}
+              onClick={() => handleAddAttendance(selectedEmployee)}
+            >
+              添加打咭記錄
+            </Button>
+          </Space>
         }
       >
+        <div style={{ marginBottom: 12, color: '#666', fontSize: 13 }}>
+          顯示區間（香港 GMT+8）：
+          {monthBounds ? `${monthBounds.startDate} ~ ${monthBounds.endDate}` : '-'}
+          <span style={{ marginLeft: 12 }}>
+            本月工作天數：
+            <strong>{getEmployeeMonthlyWorkDays(selectedEmployee)} 天</strong>
+          </span>
+        </div>
         <List
           dataSource={attendanceRecords}
           renderItem={(record) => (
@@ -738,7 +858,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
                 title={
                   <div>
                     <CalendarOutlined style={{ marginRight: 8 }} />
-                    {dayjs(record.checkInDate).format('YYYY-MM-DD')}
+                    {toHongKongDateKey(record.checkInDate) || '-'}
                     <Tag
                       style={{ marginLeft: 8 }}
                       color={record.dayType === 'half' ? 'orange' : 'blue'}
@@ -764,7 +884,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
               />
             </List.Item>
           )}
-          locale={{ emptyText: '暫無打咭記錄' }}
+          locale={{ emptyText: '此月份暫無打咭記錄' }}
         />
       </Drawer>
 
@@ -794,6 +914,7 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
               loading={employeesLoading}
               disabled={!!editingAttendance}
               showSearch
+              onChange={(empId) => fetchEmployeeAllAttendance(empId)}
               filterOption={(input, option) => {
                 const q = String(input || '').toLowerCase();
                 const text = option?.children != null ? String(option.children) : '';
@@ -833,14 +954,14 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
                   selectedEmployee?._id;
                 if (!employeeId) return false;
                 const dateKey = current.format('YYYY-MM-DD');
-                return attendanceRecords.some((r) => {
+                return employeeAllAttendance.some((r) => {
                   if (editingAttendance && String(r._id) === String(editingAttendance._id)) {
                     return false;
                   }
                   const empId = r.contractorEmployee?._id || r.contractorEmployee;
                   return (
                     String(empId) === String(employeeId) &&
-                    dayjs(r.checkInDate).format('YYYY-MM-DD') === dateKey
+                    toHongKongDateKey(r.checkInDate) === dateKey
                   );
                 });
               }}

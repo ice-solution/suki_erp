@@ -347,4 +347,15 @@ const supplierQuoteSchema = new mongoose.Schema({
 });
 
 supplierQuoteSchema.plugin(require('mongoose-autopopulate'));
+
+// 未刪除（removed:false）嘅 numberPrefix+number 必須唯一，擋住並行上單雙寫
+supplierQuoteSchema.index(
+  { numberPrefix: 1, number: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { removed: false },
+    name: 'uniq_active_supplier_quote_number',
+  }
+);
+
 module.exports = mongoose.model('SupplierQuote', supplierQuoteSchema);

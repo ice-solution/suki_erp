@@ -17,6 +17,32 @@ function hongKongPeriodRange(type = 'month') {
 }
 
 /**
+ * 將 YYYY-MM（或 Date／moment）解讀為香港日曆月，回傳該月 1 號～月底（28/29/30/31）。
+ * 例：2026-02 → startDate=2026-02-01, endDate=2026-02-28
+ */
+function hongKongMonthBounds(yearMonth) {
+  let base;
+  if (yearMonth == null || yearMonth === '') {
+    base = hongKongNow();
+  } else if (moment.isMoment(yearMonth)) {
+    base = yearMonth.clone().utcOffset(HK_OFFSET_MINUTES);
+  } else if (yearMonth instanceof Date) {
+    base = moment(yearMonth).utcOffset(HK_OFFSET_MINUTES);
+  } else {
+    const raw = String(yearMonth).trim().slice(0, 7);
+    base = moment(raw, 'YYYY-MM', true).utcOffset(HK_OFFSET_MINUTES, true);
+  }
+  if (!base || !base.isValid()) return null;
+  const start = base.clone().startOf('month');
+  const end = base.clone().endOf('month');
+  return {
+    yearMonth: start.format('YYYY-MM'),
+    startDate: start.format('YYYY-MM-DD'),
+    endDate: end.format('YYYY-MM-DD'),
+  };
+}
+
+/**
  * 將 YYYY-MM-DD 解讀為香港日曆日，回傳 UTC Date 起迄（含當日頭尾）。
  * 不用伺服器本機 TZ，避免 UTC 主機漏掉「香港當日 00:00」（存成前一日 16:00Z）的紀錄。
  */
@@ -61,6 +87,7 @@ module.exports = {
   HK_OFFSET_MINUTES,
   hongKongNow,
   hongKongPeriodRange,
+  hongKongMonthBounds,
   parseHongKongDayRange,
   toHongKongDateKey,
 };

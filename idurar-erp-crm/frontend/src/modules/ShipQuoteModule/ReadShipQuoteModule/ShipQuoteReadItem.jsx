@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Divider } from 'antd';
 import dayjs from 'dayjs';
 
@@ -148,6 +148,7 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
   const [client, setClient] = useState({});
   const [convertLoading, setConvertLoading] = useState(false);
   const [convertShipQuoteToSLoading, setConvertShipQuoteToSLoading] = useState(false);
+  const convertShipQuoteToSLockRef = useRef(false);
   /** null | 'supplier'（上單）| 'invoice'（轉發票） */
   const [poModalMode, setPoModalMode] = useState(null);
   const [selectedPoNumber, setSelectedPoNumber] = useState(null);
@@ -498,6 +499,9 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
   };
 
   const executeConvertShipQuoteToS = async () => {
+    if (convertShipQuoteToSLockRef.current || convertShipQuoteToSLoading) {
+      return;
+    }
     if (!selectedPoNumber) {
       message.warning('請選擇 P.O number');
       return;
@@ -523,7 +527,9 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
     }
 
     const poNumber = selectedPoNumber;
-    closePoModal();
+    const numberPrefix = supplierOrderPrefix;
+    const number = String(supplierOrderNumber).trim();
+    convertShipQuoteToSLockRef.current = true;
     setConvertShipQuoteToSLoading(true);
     try {
       axios.defaults.baseURL = API_BASE_URL;
@@ -536,10 +542,11 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
       const response = await axios.post(`${entity}/convertToSupplierQuote/${currentErp._id}`, {
         poNumber,
         lines,
-        numberPrefix: supplierOrderPrefix,
-        number: String(supplierOrderNumber).trim(),
+        numberPrefix,
+        number,
       });
       if (response?.data?.success) {
+        closePoModal();
         message.success('Ship Quote 已成功上單（S 單）！');
         dispatch(erp.read({ entity, id: currentErp._id }));
         navigate(`/supplierquote/read/${response.data.result._id}`);
@@ -550,6 +557,7 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
       console.error('轉換錯誤:', error);
       message.error('轉換過程中發生錯誤：' + (error.response?.data?.message || error.message));
     } finally {
+      convertShipQuoteToSLockRef.current = false;
       setConvertShipQuoteToSLoading(false);
     }
   };
@@ -810,22 +818,19 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
             '-'
           )}
         </Descriptions.Item>
+        <Descriptions.Item label="內部通訊" span={3}>
+          <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
+              ? String(currentErp.internalCommunication).trim()
+              : '-'}
+          </span>
+        </Descriptions.Item>
       </Descriptions>
       
       <Row gutter={[12, 0]} style={{ marginTop: 16, marginBottom: 16 }}>
         <Col span={12}>
           <p><strong>{translate('Project Address')}:</strong></p>
           <p>{currentErp.address || '-'}</p>
-        </Col>
-      </Row>
-      <Row gutter={[12, 0]} style={{ marginBottom: 16 }}>
-        <Col span={12}>
-          <p><strong>內部通訊:</strong></p>
-          <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
-              ? String(currentErp.internalCommunication).trim()
-              : '-'}
-          </p>
         </Col>
       </Row>
 
@@ -981,8 +986,13 @@ export default function ShipQuoteReadItem({ config, selectedItem }) {
         okText={poModalMode === 'invoice' ? '確認轉換' : '確認上單'}
         cancelText="取消"
         width={800}
+        confirmLoading={
+          poModalMode === 'supplier' ? convertShipQuoteToSLoading : convertLoading
+        }
         okButtonProps={{
           disabled:
+            convertShipQuoteToSLoading ||
+            convertLoading ||
             !selectedPoNumber ||
             poPreviewLoading ||
             (poModalMode === 'supplier' && !String(supplierOrderNumber || '').trim()) ||

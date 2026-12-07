@@ -97,6 +97,9 @@ const routerApp = (entity, controller) => {
     router.route(`/${entity}/:projectId/attendance`).post(catchErrors(controller['addAttendance']));
     router.route(`/${entity}/:projectId/attendance/:attendanceId`).patch(catchErrors(controller['updateAttendance']));
     router.route(`/${entity}/:projectId/attendance/:attendanceId`).delete(catchErrors(controller['deleteAttendance']));
+    router
+      .route(`/${entity}/:projectId/monthly-workdays`)
+      .get(catchErrors(controller['getMonthlyWorkDays']));
     router.route(`/${entity}/:projectId/recalculate-workdays`).post(catchErrors(controller['recalculateWorkDays']));
     router.route(`/${entity}/report`).get(catchErrors(controller['getProjectReport']));
     router.route(`/${entity}/contractor-report`).get(catchErrors(controller['getContractorReport']));

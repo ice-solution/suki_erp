@@ -1,15 +1,15 @@
 const mongoose = require('mongoose');
-const { neighborsByYearDescNumberAsc } = require('../_shared/neighbors');
+const { neighborsForSupplierQuoteDefault } = require('../_shared/neighbors');
 
 /**
  * GET /supplierquote/neighbors/:id
- * 依 year desc、number asc。查詢參數 q 已忽略。
+ * 排序同列表：S/IP/IH → NO → SWP → Y；同前綴單號由大到小（同發票）。
  */
 module.exports = async function neighbors(req, res) {
   const id = req.params.id;
   const Model = mongoose.model('SupplierQuote');
 
-  const { prevId, nextId } = await neighborsByYearDescNumberAsc({
+  const { prevId, nextId } = await neighborsForSupplierQuoteDefault({
     Model,
     baseMatch: { removed: false },
     currentId: id,

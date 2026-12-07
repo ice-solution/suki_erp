@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Divider } from 'antd';
 import dayjs from 'dayjs';
 
@@ -164,6 +164,7 @@ export default function QuoteReadItem({ config, selectedItem }) {
   const [client, setClient] = useState({});
   const [convertLoading, setConvertLoading] = useState(false);
   const [convertToSupplierQuoteLoading, setConvertToSupplierQuoteLoading] = useState(false);
+  const convertToSupplierQuoteLockRef = useRef(false);
   /** null | 'supplier'（上單）| 'invoice'（轉發票） */
   const [poModalMode, setPoModalMode] = useState(null);
   const [selectedPoNumber, setSelectedPoNumber] = useState(null);
@@ -518,8 +519,11 @@ export default function QuoteReadItem({ config, selectedItem }) {
     openPoModal('supplier');
   };
 
-  // 執行轉換
+  // 執行轉換（ref 鎖防連點；避免同一 S 編號送兩次）
   const executeConvertToSupplierQuote = async () => {
+    if (convertToSupplierQuoteLockRef.current || convertToSupplierQuoteLoading) {
+      return;
+    }
     if (!selectedPoNumber) {
       message.warning('請選擇 P.O number');
       return;
@@ -545,7 +549,9 @@ export default function QuoteReadItem({ config, selectedItem }) {
     }
 
     const poNumber = selectedPoNumber;
-    closePoModal();
+    const numberPrefix = supplierOrderPrefix;
+    const number = String(supplierOrderNumber).trim();
+    convertToSupplierQuoteLockRef.current = true;
     setConvertToSupplierQuoteLoading(true);
     try {
       axios.defaults.baseURL = API_BASE_URL;
@@ -558,10 +564,11 @@ export default function QuoteReadItem({ config, selectedItem }) {
       const response = await axios.post(`${entity}/convertToSupplierQuote/${currentErp._id}`, {
         poNumber,
         lines,
-        numberPrefix: supplierOrderPrefix,
-        number: String(supplierOrderNumber).trim(),
+        numberPrefix,
+        number,
       });
       if (response && response.data && response.data.success) {
+        closePoModal();
         message.success('Quote 已成功上單（Supplier Quote）！');
         dispatch(erp.read({ entity, id: currentErp._id }));
         navigate(`/supplierquote/read/${response.data.result._id}`);
@@ -572,6 +579,7 @@ export default function QuoteReadItem({ config, selectedItem }) {
       console.error('轉換錯誤:', error);
       message.error('轉換過程中發生錯誤：' + (error.response?.data?.message || error.message));
     } finally {
+      convertToSupplierQuoteLockRef.current = false;
       setConvertToSupplierQuoteLoading(false);
     }
   };
@@ -832,6 +840,13 @@ export default function QuoteReadItem({ config, selectedItem }) {
             '-'
           )}
         </Descriptions.Item>
+        <Descriptions.Item label="內部通訊" span={3}>
+          <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
+              ? String(currentErp.internalCommunication).trim()
+              : '-'}
+          </span>
+        </Descriptions.Item>
       </Descriptions>
       
       <Row gutter={[12, 0]} style={{ marginTop: 16, marginBottom: 16 }}>
@@ -844,16 +859,6 @@ export default function QuoteReadItem({ config, selectedItem }) {
         <Col span={12}>
           <p><strong>{translate('notes')}:</strong></p>
           <p style={{ whiteSpace: 'pre-wrap' }}>{currentErp.notes || '-'}</p>
-        </Col>
-      </Row>
-      <Row gutter={[12, 0]} style={{ marginBottom: 16 }}>
-        <Col span={12}>
-          <p><strong>內部通訊:</strong></p>
-          <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-            {currentErp.internalCommunication != null && String(currentErp.internalCommunication).trim()
-              ? String(currentErp.internalCommunication).trim()
-              : '-'}
-          </p>
         </Col>
       </Row>
       <Divider />
@@ -946,8 +951,13 @@ export default function QuoteReadItem({ config, selectedItem }) {
         okText={poModalMode === 'invoice' ? '確認轉換' : '確認上單'}
         cancelText="取消"
         width={800}
+        confirmLoading={
+          poModalMode === 'supplier' ? convertToSupplierQuoteLoading : convertLoading
+        }
         okButtonProps={{
           disabled:
+            convertToSupplierQuoteLoading ||
+            convertLoading ||
             !selectedPoNumber ||
             poPreviewLoading ||
             (poModalMode === 'supplier' && !String(supplierOrderNumber || '').trim()) ||

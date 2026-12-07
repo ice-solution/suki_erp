@@ -23,7 +23,17 @@ async function assertSupplierQuoteNumber(body, excludeMongoId, options = {}) {
   }
 
   const Model = mongoose.model('SupplierQuote');
-  const dupFilter = { removed: false, numberPrefix: prefix, number };
+  // 同時比對字串／數字型 number（舊資料可能係 Number），避免漏檢
+  const numAsInt = parseInt(number, 10);
+  const numberVariants = [number];
+  if (Number.isFinite(numAsInt) && String(numAsInt) === number) {
+    numberVariants.push(numAsInt);
+  }
+  const dupFilter = {
+    removed: false,
+    numberPrefix: prefix,
+    number: { $in: numberVariants },
+  };
   if (excludeMongoId) dupFilter._id = { $ne: excludeMongoId };
 
   const dup = await Model.findOne(dupFilter).select('_id numberPrefix number').lean();

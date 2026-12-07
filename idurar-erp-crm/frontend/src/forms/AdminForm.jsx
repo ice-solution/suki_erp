@@ -87,6 +87,12 @@ export default function AdminForm({ isUpdateForm = false, isForAdminOwner = fals
           <Select.Option value="admin" disabled={isForAdminOwner}>
             {translate('super_admin')}
           </Select.Option>
+          <Select.Option value="management" disabled={isForAdminOwner}>
+            Management
+          </Select.Option>
+          <Select.Option value="user" disabled={isForAdminOwner}>
+            User
+          </Select.Option>
           <Select.Option value="manager" disabled={isForAdminOwner}>
             {translate('manager')}
           </Select.Option>

@@ -32,7 +32,8 @@ const adminSchema = new Schema({
   role: {
     type: String,
     default: 'owner',
-    enum: ['owner', 'admin', 'user'],
+    // management：有刪除權，但頁面仍受 permissions 控管（唔似 admin 全開）
+    enum: ['owner', 'admin', 'management', 'user'],
   },
   /**
    * 前端頁面權限（以 menu/page key 表示）

@@ -245,7 +245,9 @@ const create = async (req, res) => {
   body.winch = primaryWinch?.winch || null;
 
   try {
-    await assertSupplierQuoteNumber(body);
+    const asserted = await assertSupplierQuoteNumber(body);
+    body.numberPrefix = asserted.prefix;
+    body.number = asserted.number;
   } catch (numErr) {
     return res.status(numErr.statusCode || 400).json({
       success: false,
@@ -255,7 +257,19 @@ const create = async (req, res) => {
   }
 
   // Creating a new document in the collection
-  const result = await new Model(body).save();
+  let result;
+  try {
+    result = await new Model(body).save();
+  } catch (saveErr) {
+    if (saveErr && (saveErr.code === 11000 || saveErr.code === 11001)) {
+      return res.status(400).json({
+        success: false,
+        result: null,
+        message: `S 單編號 ${body.numberPrefix}-${body.number} 已存在（可能同時有人建立），請改用新編號再試`,
+      });
+    }
+    throw saveErr;
+  }
 
   // 材料及費用管理：新增 S 單時依材料從倉庫扣庫（倉 A–D 以 warehouseInventory ObjectId 為主，舊資料仍可用 倉+貨品名）
   let warehouseApplied = [];

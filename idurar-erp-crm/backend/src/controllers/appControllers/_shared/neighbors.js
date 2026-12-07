@@ -1,11 +1,20 @@
 const mongoose = require('mongoose');
 const {
   PREFIX_RANK_SWITCH,
+  SUPPLIER_QUOTE_PREFIX_RANK_SWITCH,
   INVOICE_PREFIX_RANK_SWITCH,
   NUMBER_NUM_FIELD,
   NUMBER_SUFFIX_FIELD,
   parseQuoteNumberForSort,
 } = require('../../../helpers/paginatedQuoteSort');
+
+function supplierQuotePrefixRank(prefix) {
+  if (prefix === 'S' || prefix === 'IP' || prefix === 'IH') return 0;
+  if (prefix === 'NO') return 1;
+  if (prefix === 'SWP') return 2;
+  if (prefix === 'Y') return 3;
+  return 4;
+}
 
 function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -96,8 +105,8 @@ async function neighborsByYearDescNumberAsc({ Model, baseMatch, currentId }) {
   return { prevId: prevDoc ? String(prevDoc._id) : null, nextId: nextDoc ? String(nextDoc._id) : null };
 }
 
-/** 吊船列表：SML 單號數字由小到大，同數字再比後綴字母 */
-async function neighborsBySmlNumberAsc({ Model, baseMatch, currentId }) {
+/** 吊船列表：SML 單號由大到小，同數字再比後綴字母（同發票方法） */
+async function neighborsBySmlNumberDesc({ Model, baseMatch, currentId }) {
   const cur = await Model.findOne({ _id: currentId, removed: false })
     .select('_id number')
     .lean();
@@ -111,16 +120,18 @@ async function neighborsBySmlNumberAsc({ Model, baseMatch, currentId }) {
     { $addFields: { _numberNum: NUMBER_NUM_FIELD, _numberSuffix: NUMBER_SUFFIX_FIELD } },
   ];
 
+  // 列表較上：較大 number
   const prevMatch = {
-    $or: [
-      { _numberNum: { $lt: numberNum } },
-      { $and: [{ _numberNum: numberNum }, { _numberSuffix: { $lt: numberSuffix } }] },
-    ],
-  };
-  const nextMatch = {
     $or: [
       { _numberNum: { $gt: numberNum } },
       { $and: [{ _numberNum: numberNum }, { _numberSuffix: { $gt: numberSuffix } }] },
+    ],
+  };
+  // 列表較下：較細 number
+  const nextMatch = {
+    $or: [
+      { _numberNum: { $lt: numberNum } },
+      { $and: [{ _numberNum: numberNum }, { _numberSuffix: { $lt: numberSuffix } }] },
     ],
   };
 
@@ -128,14 +139,14 @@ async function neighborsBySmlNumberAsc({ Model, baseMatch, currentId }) {
     Model.aggregate([
       ...pipelineBase,
       { $match: prevMatch },
-      { $sort: { _numberNum: -1, _numberSuffix: -1 } },
+      { $sort: { _numberNum: 1, _numberSuffix: 1 } },
       { $limit: 1 },
       { $project: { _id: 1 } },
     ]),
     Model.aggregate([
       ...pipelineBase,
       { $match: nextMatch },
-      { $sort: { _numberNum: 1, _numberSuffix: 1 } },
+      { $sort: { _numberNum: -1, _numberSuffix: -1 } },
       { $limit: 1 },
       { $project: { _id: 1 } },
     ]),
@@ -147,6 +158,13 @@ async function neighborsBySmlNumberAsc({ Model, baseMatch, currentId }) {
   };
 }
 
+/** @deprecated 用 neighborsBySmlNumberDesc；保留別名以免舊引用炸掉 */
+const neighborsBySmlNumberAsc = neighborsBySmlNumberDesc;
+
+/**
+ * 報價列表：SML → QU → 其他；同前綴內 number 由大到小（同發票）。
+ * prev = 列表上一筆（較上），next = 列表下一筆（較下）。
+ */
 async function neighborsForQuoteDefault({ currentId, q }) {
   const Model = mongoose.model('Quote');
   const cur = await Model.findOne({ _id: currentId, removed: false })
@@ -190,22 +208,10 @@ async function neighborsForQuoteDefault({ currentId, q }) {
     },
   ];
 
+  // 列表較上：較細 prefixRank，或同 prefix 較大 number
   const prevMatch = {
     $or: [
       { _prefixRank: { $lt: prefixRank } },
-      { $and: [{ _prefixRank: prefixRank }, { _numberNum: { $lt: numberNum } }] },
-      {
-        $and: [
-          { _prefixRank: prefixRank },
-          { _numberNum: numberNum },
-          { _numberSuffix: { $lt: numberSuffix } },
-        ],
-      },
-    ],
-  };
-  const nextMatch = {
-    $or: [
-      { _prefixRank: { $gt: prefixRank } },
       { $and: [{ _prefixRank: prefixRank }, { _numberNum: { $gt: numberNum } }] },
       {
         $and: [
@@ -216,19 +222,107 @@ async function neighborsForQuoteDefault({ currentId, q }) {
       },
     ],
   };
+  // 列表較下：較大 prefixRank，或同 prefix 較細 number
+  const nextMatch = {
+    $or: [
+      { _prefixRank: { $gt: prefixRank } },
+      { $and: [{ _prefixRank: prefixRank }, { _numberNum: { $lt: numberNum } }] },
+      {
+        $and: [
+          { _prefixRank: prefixRank },
+          { _numberNum: numberNum },
+          { _numberSuffix: { $lt: numberSuffix } },
+        ],
+      },
+    ],
+  };
 
   const [prevAgg, nextAgg] = await Promise.all([
     Model.aggregate([
       ...pipelineBase,
       { $match: prevMatch },
-      { $sort: { _prefixRank: -1, _numberNum: -1, _numberSuffix: -1 } },
+      { $sort: { _prefixRank: -1, _numberNum: 1, _numberSuffix: 1 } },
       { $limit: 1 },
       { $project: { _id: 1 } },
     ]),
     Model.aggregate([
       ...pipelineBase,
       { $match: nextMatch },
-      { $sort: { _prefixRank: 1, _numberNum: 1, _numberSuffix: 1 } },
+      { $sort: { _prefixRank: 1, _numberNum: -1, _numberSuffix: -1 } },
+      { $limit: 1 },
+      { $project: { _id: 1 } },
+    ]),
+  ]);
+
+  return {
+    prevId: prevAgg && prevAgg[0] ? String(prevAgg[0]._id) : null,
+    nextId: nextAgg && nextAgg[0] ? String(nextAgg[0]._id) : null,
+  };
+}
+
+/**
+ * S單列表：S/IP/IH → NO → SWP → Y → 其他；同前綴內 number 由大到小（同發票）。
+ */
+async function neighborsForSupplierQuoteDefault({ Model, baseMatch, currentId }) {
+  const cur = await Model.findOne({ _id: currentId, removed: false })
+    .select('_id numberPrefix number')
+    .lean();
+  if (!cur) return { prevId: null, nextId: null };
+
+  const prefixRank = supplierQuotePrefixRank(cur.numberPrefix);
+  const { num: numberNum, suffix: numberSuffix } = parseQuoteNumberForSort(cur.number);
+
+  const match = { ...(baseMatch || {}), removed: false };
+  const pipelineBase = [
+    { $match: match },
+    {
+      $addFields: {
+        _prefixRank: SUPPLIER_QUOTE_PREFIX_RANK_SWITCH,
+        _numberNum: NUMBER_NUM_FIELD,
+        _numberSuffix: NUMBER_SUFFIX_FIELD,
+      },
+    },
+  ];
+
+  const prevMatch = {
+    $or: [
+      { _prefixRank: { $lt: prefixRank } },
+      { $and: [{ _prefixRank: prefixRank }, { _numberNum: { $gt: numberNum } }] },
+      {
+        $and: [
+          { _prefixRank: prefixRank },
+          { _numberNum: numberNum },
+          { _numberSuffix: { $gt: numberSuffix } },
+        ],
+      },
+    ],
+  };
+  const nextMatch = {
+    $or: [
+      { _prefixRank: { $gt: prefixRank } },
+      { $and: [{ _prefixRank: prefixRank }, { _numberNum: { $lt: numberNum } }] },
+      {
+        $and: [
+          { _prefixRank: prefixRank },
+          { _numberNum: numberNum },
+          { _numberSuffix: { $lt: numberSuffix } },
+        ],
+      },
+    ],
+  };
+
+  const [prevAgg, nextAgg] = await Promise.all([
+    Model.aggregate([
+      ...pipelineBase,
+      { $match: prevMatch },
+      { $sort: { _prefixRank: -1, _numberNum: 1, _numberSuffix: 1 } },
+      { $limit: 1 },
+      { $project: { _id: 1 } },
+    ]),
+    Model.aggregate([
+      ...pipelineBase,
+      { $match: nextMatch },
+      { $sort: { _prefixRank: 1, _numberNum: -1, _numberSuffix: -1 } },
       { $limit: 1 },
       { $project: { _id: 1 } },
     ]),
@@ -322,7 +416,9 @@ module.exports = {
   neighborsByCreatedDesc,
   neighborsByYearDescNumberAsc,
   neighborsBySmlNumberAsc,
+  neighborsBySmlNumberDesc,
   neighborsForQuoteDefault,
+  neighborsForSupplierQuoteDefault,
   neighborsForInvoiceDefault,
 };
 
