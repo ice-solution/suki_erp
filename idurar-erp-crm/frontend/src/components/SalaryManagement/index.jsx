@@ -57,12 +57,13 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
   const [contractorEmployees, setContractorEmployees] = useState([]);
   const [employeesLoading, setEmployeesLoading] = useState(false);
   
-  // 顯示月份 YYYY-MM（香港 GMT+8：該月 1 號～月底）
+  // 顯示月份 YYYY-MM（香港 GMT+8）；null = 顯示全部（全期，對齊總人工）
   const [viewMonthKey, setViewMonthKey] = useState(
     () => hongKongMonthBounds(hongKongNow())?.yearMonth
   );
   const [monthlyWorkDaysByEmployee, setMonthlyWorkDaysByEmployee] = useState({});
-  const monthBounds = hongKongMonthBounds(viewMonthKey);
+  const showAllPeriod = viewMonthKey == null;
+  const monthBounds = showAllPeriod ? null : hongKongMonthBounds(viewMonthKey);
   const viewMonth = monthBounds?.monthDayjs || null;
 
   // 打咭記錄相關狀態
@@ -91,11 +92,14 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
   }, [projectId]);
 
   useEffect(() => {
-    if (projectId && viewMonthKey) {
+    if (!projectId) return;
+    if (showAllPeriod) {
+      setMonthlyWorkDaysByEmployee({});
+    } else {
       fetchMonthlyWorkDays(viewMonthKey);
-      if (attendanceDrawerVisible && selectedEmployee?._id) {
-        fetchAttendanceRecords(selectedEmployee._id, viewMonthKey);
-      }
+    }
+    if (attendanceDrawerVisible && selectedEmployee?._id) {
+      fetchAttendanceRecords(selectedEmployee._id, viewMonthKey);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 只跟月份／項目；開抽屜由 handleViewAttendance 拉
   }, [projectId, viewMonthKey]);
@@ -117,7 +121,10 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
   const fetchMonthlyWorkDays = async (yearMonth) => {
     try {
       const month = yearMonth || viewMonthKey;
-      if (!month) return;
+      if (!month) {
+        setMonthlyWorkDaysByEmployee({});
+        return;
+      }
       const response = await request.get({
         entity: `project/${projectId}/monthly-workdays`,
         params: { month },
@@ -131,11 +138,22 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     }
   };
 
-  const getEmployeeMonthlyWorkDays = (employee) => {
+  /** 按月：API 每月天數；顯示全部：用已存全期 workDays（對齊總人工） */
+  const getEmployeeDisplayWorkDays = (employee, salaryRecord = null) => {
+    if (showAllPeriod) {
+      if (salaryRecord && salaryRecord.workDays != null) {
+        return Number(salaryRecord.workDays) || 0;
+      }
+      const empId = String(employee?._id || employee || '');
+      const found = salaries.find((s) => {
+        const sid = String(s.contractorEmployee?._id || s.contractorEmployee || '');
+        return sid && sid === empId;
+      });
+      return Number(found?.workDays) || 0;
+    }
     const empId = String(employee?._id || employee || '');
     if (!empId) return 0;
-    const val = monthlyWorkDaysByEmployee[empId];
-    return Number(val) || 0;
+    return Number(monthlyWorkDaysByEmployee[empId]) || 0;
   };
 
   const fetchContractorEmployees = async () => {
@@ -226,11 +244,12 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
     }
   };
 
-  // 打咭記錄相關函數（預設只取香港顯示月份 1 號～月底）
-  const fetchAttendanceRecords = async (employeeId = null, yearMonth = null) => {
+  // 打咭：有月份就篩香港該月；yearMonth／viewMonthKey 為 null 則全期
+  const fetchAttendanceRecords = async (employeeId = null, yearMonth = undefined) => {
     try {
-      const month = yearMonth || viewMonthKey;
-      const params = { month };
+      const month = yearMonth === undefined ? viewMonthKey : yearMonth;
+      const params = {};
+      if (month) params.month = month;
       if (employeeId) params.contractorEmployee = employeeId;
       const response = await request.get({
         entity: `project/${projectId}/attendance`,
@@ -412,9 +431,16 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
   };
 
   const handleViewMonthChange = (value) => {
-    if (!value) return;
-    // DatePicker 牆鐘年月 → YYYY-MM；後端／計算一律當香港月
+    // 清掉／顯示全部 → null；否則香港牆鐘 YYYY-MM
+    if (!value) {
+      setViewMonthKey(null);
+      return;
+    }
     setViewMonthKey(value.format('YYYY-MM'));
+  };
+
+  const handleShowAllPeriod = () => {
+    setViewMonthKey(null);
   };
 
   // 計算總人工成本
@@ -488,12 +514,13 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
         (a.paidLeaveAmount ?? a.paidLeaveDays ?? 0) - (b.paidLeaveAmount ?? b.paidLeaveDays ?? 0),
     },
     {
-      title: '工作天數(每月)',
-      key: 'monthlyWorkDays',
-      render: (_, record) => `${getEmployeeMonthlyWorkDays(record.contractorEmployee)} 天`,
+      title: showAllPeriod ? '工作天數' : '工作天數(每月)',
+      key: 'displayWorkDays',
+      render: (_, record) =>
+        `${getEmployeeDisplayWorkDays(record.contractorEmployee, record)} 天`,
       sorter: (a, b) =>
-        getEmployeeMonthlyWorkDays(a.contractorEmployee) -
-        getEmployeeMonthlyWorkDays(b.contractorEmployee),
+        getEmployeeDisplayWorkDays(a.contractorEmployee, a) -
+        getEmployeeDisplayWorkDays(b.contractorEmployee, b),
     },
     {
       title: '總人工',
@@ -572,10 +599,18 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
             picker="month"
             value={viewMonth}
             onChange={handleViewMonthChange}
-            allowClear={false}
+            allowClear
+            placeholder="全部"
             format="YYYY-MM"
             size="small"
           />
+          <Button
+            size="small"
+            type={showAllPeriod ? 'primary' : 'default'}
+            onClick={handleShowAllPeriod}
+          >
+            顯示全部
+          </Button>
           <Button 
             icon={<ClockCircleOutlined />} 
             onClick={handleRecalculateWorkDays}
@@ -622,10 +657,14 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
         <Col span={6}>
           <div>
             <div style={{ color: 'rgba(0,0,0,0.45)', fontSize: 14, marginBottom: 4 }}>
-              當月區間（香港 GMT+8）
+              {showAllPeriod ? '顯示範圍' : '當月區間（香港 GMT+8）'}
             </div>
             <div style={{ fontSize: 14, fontWeight: 500 }}>
-              {monthBounds ? `${monthBounds.startDate} ~ ${monthBounds.endDate}` : '-'}
+              {showAllPeriod
+                ? '全部（全期）'
+                : monthBounds
+                  ? `${monthBounds.startDate} ~ ${monthBounds.endDate}`
+                  : '-'}
             </div>
           </div>
         </Col>
@@ -801,10 +840,18 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
               picker="month"
               value={viewMonth}
               onChange={handleViewMonthChange}
-              allowClear={false}
+              allowClear
+              placeholder="全部"
               format="YYYY-MM"
               size="small"
             />
+            <Button
+              size="small"
+              type={showAllPeriod ? 'primary' : 'default'}
+              onClick={handleShowAllPeriod}
+            >
+              顯示全部
+            </Button>
             <Button 
               type="primary" 
               icon={<PlusOutlined />}
@@ -817,10 +864,14 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
       >
         <div style={{ marginBottom: 12, color: '#666', fontSize: 13 }}>
           顯示區間（香港 GMT+8）：
-          {monthBounds ? `${monthBounds.startDate} ~ ${monthBounds.endDate}` : '-'}
+          {showAllPeriod
+            ? '全部（全期）'
+            : monthBounds
+              ? `${monthBounds.startDate} ~ ${monthBounds.endDate}`
+              : '-'}
           <span style={{ marginLeft: 12 }}>
-            本月工作天數：
-            <strong>{getEmployeeMonthlyWorkDays(selectedEmployee)} 天</strong>
+            {showAllPeriod ? '全期工作天數：' : '本月工作天數：'}
+            <strong>{getEmployeeDisplayWorkDays(selectedEmployee)} 天</strong>
           </span>
         </div>
         <List
@@ -884,7 +935,9 @@ export default function SalaryManagement({ projectId, workProgressList = [] }) {
               />
             </List.Item>
           )}
-          locale={{ emptyText: '此月份暫無打咭記錄' }}
+          locale={{
+            emptyText: showAllPeriod ? '暫無打咭記錄' : '此月份暫無打咭記錄',
+          }}
         />
       </Drawer>
 

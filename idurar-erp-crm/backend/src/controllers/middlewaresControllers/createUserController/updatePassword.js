@@ -39,16 +39,34 @@ const updatePassword = async (userModel, req, res) => {
   const UserPasswordData = {
     password: passwordHash,
     salt: salt,
+    removed: false,
   };
 
-  const resultPassword = await UserPassword.findOneAndUpdate(
+  // 有密碼紀錄就更新；冇（舊帳／被軟刪）就新建，避免 403「couldn't save」
+  let resultPassword = await UserPassword.findOneAndUpdate(
     { user: targetUser._id, removed: false },
     { $set: UserPasswordData },
     { new: true }
   ).exec();
 
   if (!resultPassword) {
-    return res.status(403).json({
+    // 嘗試恢復已 soft-delete 嘅密碼列
+    resultPassword = await UserPassword.findOneAndUpdate(
+      { user: targetUser._id },
+      { $set: UserPasswordData },
+      { new: true, sort: { _id: -1 } }
+    ).exec();
+  }
+
+  if (!resultPassword) {
+    resultPassword = await UserPassword.create({
+      user: targetUser._id,
+      ...UserPasswordData,
+    });
+  }
+
+  if (!resultPassword) {
+    return res.status(500).json({
       success: false,
       result: null,
       message: "User Password couldn't save correctly",
