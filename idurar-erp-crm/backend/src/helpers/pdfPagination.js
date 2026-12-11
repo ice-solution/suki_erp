@@ -140,43 +140,40 @@ function packRowsIntoPages(rows, midPageCap, lastPageBodyCap, charsPerLine, rowS
     return [rows];
   }
 
-  // 末頁盡量塞滿（取「仍然 ≤ lastPageBodyCap」嘅最大 tail），其餘前面各頁填滿 midPageCap。
-  // 舊邏輯取最小 tail → 末頁只剩 1 項、中間頁半空（SML 半頁問題根源）。
-  let splitAt = rows.length;
-  for (let s = 0; s < rows.length; s += 1) {
-    const tailLines = sumLines(rows.slice(s));
-    if (tailLines <= lastPageBodyCap) {
-      splitAt = s;
-      break;
-    }
-  }
-
-  const head = rows.slice(0, splitAt);
-  const tail = rows.slice(splitAt);
+  // 由前向後填滿 mid 頁，直到剩餘 ≤ lastPageBodyCap 再做末頁。
+  // 舊「最大 tail」會把短項目全塞去末頁 → 第一頁只剩長 item1（SML-52039／50883）。
+  // 更舊「最小 tail」會令末頁只剩 1 項、中間半空。兩者都唔啱；應優先塞滿前面頁。
   const pages = [];
-
   let i = 0;
-  while (i < head.length) {
+
+  while (sumLines(rows.slice(i)) > lastPageBodyCap) {
     const page = [];
     let pageLines = 0;
-    while (i < head.length) {
-      const rowLines = lineOf(head[i]);
+    while (i < rows.length) {
+      const rowLines = lineOf(rows[i]);
       if (page.length > 0 && pageLines + rowLines > midPageCap) {
         break;
       }
-      page.push(head[i]);
+      // 仍需要末頁預留時，唔好把最後一列也吞進 mid 頁（否則 totals／notes 無頁可放）
+      if (page.length > 0 && i === rows.length - 1) {
+        break;
+      }
+      page.push(rows[i]);
       pageLines += rowLines;
       i += 1;
     }
-    if (!page.length && i < head.length) {
-      page.push(head[i]);
+    if (!page.length && i < rows.length) {
+      page.push(rows[i]);
       i += 1;
+    }
+    if (!page.length) {
+      break;
     }
     pages.push(page);
   }
 
-  if (tail.length) {
-    pages.push(tail);
+  if (i < rows.length) {
+    pages.push(rows.slice(i));
   }
 
   return pages.length ? pages : [[]];
@@ -305,10 +302,14 @@ const PDF_PAGINATION_PRESETS = {
     closingBlockLines: 12,
     pageBodyLines: 42,
   },
+  /**
+   * 吊船租賃項目頁：末頁只有合共／折扣／總金額 + notes，簽名喺「租賃說明」頁。
+   * 舊 closing=12 再加 notesExtra → lastCap≈13，5 項明明一頁夠位都被迫拆頁（52039）。
+   */
   supermaxShipRental: {
     charsPerLine: 36,
     pageHeaderLines: 11,
-    closingBlockLines: 12,
+    closingBlockLines: 5,
     pageBodyLines: 42,
   },
   wingShunWse: {
@@ -466,7 +467,7 @@ function buildRentalExtraPageChunks(model) {
     ...row,
     contentText: row.description,
   }));
-  // 附加項目頁無簽名：midCap ≈ lastCap；用同一套「末頁盡量塞滿」打包
+  // 附加項目頁無簽名：midCap ≈ lastCap；同一套由前向後打包
   return packRowsIntoPages(
     displayRows,
     Math.max(6, opts.pageBodyLines - opts.pageHeaderLines),
